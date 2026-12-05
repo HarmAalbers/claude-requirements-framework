@@ -178,6 +178,8 @@ You MUST complete each phase before proceeding to the next.
    - ONE change at a time
    - No "while I'm here" improvements
    - No bundled refactoring
+   - A refactoring that removes the cause is not bundled: it is the fix, in its own commits before the work it
+     interrupted. An edit that only makes the symptom or a check's finding go away is not a fix.
 
 3. **Verify Fix**
    - Test passes now?
