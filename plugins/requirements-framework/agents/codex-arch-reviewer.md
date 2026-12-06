@@ -23,7 +23,7 @@ description: |
   </example>
 color: blue
 allowed-tools: ["Bash", "Read", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
-git_hash: 53641f6
+git_hash: ef7706c
 ---
 
 # Codex Architecture Review Agent

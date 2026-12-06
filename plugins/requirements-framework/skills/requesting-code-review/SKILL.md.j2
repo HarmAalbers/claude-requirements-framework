@@ -1,7 +1,7 @@
 ---
 name: requesting-code-review
 description: Use when completing tasks, implementing major features, or before merging to verify work meets requirements
-git_hash: 53641f6
+git_hash: ef7706c
 ---
 
 # Requesting Code Review

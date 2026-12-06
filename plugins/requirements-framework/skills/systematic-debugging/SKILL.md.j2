@@ -1,7 +1,7 @@
 ---
 name: systematic-debugging
 description: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes
-git_hash: 53641f6
+git_hash: c356e45
 ---
 
 # Systematic Debugging

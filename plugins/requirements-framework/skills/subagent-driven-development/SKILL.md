@@ -1,7 +1,7 @@
 ---
 name: subagent-driven-development
 description: Use when executing implementation plans with independent tasks in the current session
-git_hash: 53641f6
+git_hash: ef7706c
 ---
 
 # Subagent-Driven Development

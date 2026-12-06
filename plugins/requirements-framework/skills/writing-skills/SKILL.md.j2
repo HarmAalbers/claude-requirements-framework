@@ -1,7 +1,7 @@
 ---
 name: writing-skills
 description: Use when creating new skills, editing existing skills, or verifying skills work before deployment
-git_hash: 53641f6
+git_hash: ef7706c
 ---
 
 # Writing Skills

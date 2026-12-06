@@ -3,7 +3,7 @@ name: execute-plan
 description: "Execute implementation plan with batch checkpoints and review"
 argument-hint: ""
 allowed-tools: ["Bash", "Glob", "Grep", "Read", "Write", "Edit", "Task", "AskUserQuestion"]
-git_hash: 53641f6
+git_hash: ef7706c
 ---
 
 > **Workflow position**: invoked by `/req implement`. Run directly to override the conductor.
