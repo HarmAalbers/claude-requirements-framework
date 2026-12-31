@@ -34,7 +34,7 @@ description: |
   </example>
 
 color: yellow
-tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
+tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage"]
 git_hash: 9b379f9
 ---
 

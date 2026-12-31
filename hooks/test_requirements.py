@@ -13859,13 +13859,16 @@ def test_review_lead_closes_the_teammates_tasks(runner: TestRunner):
 
     agents_dir = plugin_dir / 'agents'
     for agent_file in sorted(agents_dir.glob('*.md')) + sorted(agents_dir.glob('*.md.j2')):
-        body = agent_file.read_text().split('---', 2)[2]
+        frontmatter, body = agent_file.read_text().split('---', 2)[1:]
         runner.test(f"{agent_file.name} does not tell the agent to use TaskUpdate",
                     'TaskUpdate' not in body,
                     "a subagent has no TaskUpdate; the lead closes its task")
         runner.test(f"{agent_file.name} does not tell the agent to mark its task complete",
                     not told_to_close.search(body),
                     f"found: {told_to_close.findall(body)[:1]}")
+        runner.test(f"{agent_file.name} does not list TaskUpdate as a tool",
+                    'TaskUpdate' not in frontmatter,
+                    "the tool never reaches a subagent, so the entry promises what it cannot give")
 
 
 def main():

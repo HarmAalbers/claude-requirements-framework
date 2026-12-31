@@ -2,7 +2,7 @@
 name: solid-reviewer
 model: sonnet
 color: green
-tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
+tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage"]
 git_hash: 9b379f9
 description: "Use this agent when reviewing a plan to validate SOLID design principles. Checks for Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, and Dependency Inversion violations with Python-specific guidance. Scales strictness proportionally to plan size. This is a BLOCKING agent - plans with egregious SOLID violations should not proceed.\n\nExamples:\n\n<example>\nContext: User has created a plan and needs SOLID validation\nuser: \"Review my plan for SOLID principles\"\nassistant: \"I'll use the solid-reviewer agent to check the plan follows SOLID design principles.\"\n<commentary>\nPlan needs SOLID validation before implementation can begin.\n</commentary>\n</example>\n\n<example>\nContext: Plan review command running SOLID step\nuser: \"Run plan review\"\nassistant: \"After TDD validation passes, I'll use the solid-reviewer agent to verify SOLID adherence in the plan.\"\n<commentary>\nSOLID validation is a blocking gate in the arch-review workflow.\n</commentary>\n</example>"
 ---

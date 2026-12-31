@@ -30,7 +30,7 @@ description: |
   </commentary>
   </example>
 color: blue
-tools: ["Bash", "Read", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
+tools: ["Bash", "Read", "Write", "Glob", "Grep", "SendMessage"]
 git_hash: 9b379f9
 ---
 
