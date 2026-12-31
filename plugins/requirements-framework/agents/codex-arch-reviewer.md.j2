@@ -22,7 +22,7 @@ description: |
   </commentary>
   </example>
 color: blue
-allowed-tools: ["Bash", "Read", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
+tools: ["Bash", "Read", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
 git_hash: ef7706c
 ---
 

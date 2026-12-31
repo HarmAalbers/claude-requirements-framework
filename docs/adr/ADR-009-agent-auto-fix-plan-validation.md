@@ -22,7 +22,7 @@ Many violations have obvious, unambiguous fixes that the agent could apply direc
 
 **Agents that validate plans (not code) may have Edit tool access to auto-fix violations when the fix is unambiguous.**
 
-The adr-guardian agent now includes `Edit` in its `allowed-tools` and can:
+The adr-guardian agent now includes `Edit` in its `tools` and can:
 1. Identify ADR violations in plan files
 2. Assess whether each violation has an unambiguous fix
 3. Apply fixes directly to the plan file
@@ -96,7 +96,7 @@ The adr-guardian agent now includes `Edit` in its `allowed-tools` and can:
 ### Agent Configuration
 ```yaml
 # In plugins/requirements-framework/agents/adr-guardian.md frontmatter
-allowed-tools: ["Read", "Edit", "Glob", "Grep"]
+tools: ["Read", "Edit", "Glob", "Grep"]
 ```
 
 ### Assessment Logic

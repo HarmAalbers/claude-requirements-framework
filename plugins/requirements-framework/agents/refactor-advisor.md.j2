@@ -34,7 +34,7 @@ description: |
   </example>
 
 color: yellow
-allowed-tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
+tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
 git_hash: ef7706c
 ---
 

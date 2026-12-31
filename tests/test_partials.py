@@ -203,11 +203,11 @@ def test_review_agents_include_the_report_file_partial(r: TestRunner) -> None:
 
 
 def test_review_agents_may_write_their_report(r: TestRunner) -> None:
-    # An agent without an allowed-tools line may use every tool already.
+    # An agent without a tools line may use every tool already.
     for name in REVIEW_AGENTS:
         source = (AGENTS_DIR / f"{name}.md.j2").read_text()
         tools_line = next(
-            (line for line in source.splitlines() if line.startswith("allowed-tools:")), None
+            (line for line in source.splitlines() if line.startswith("tools:")), None
         )
         r.test(
             f"{name} may use Write",

@@ -13801,6 +13801,32 @@ def test_prepare_diff_scope_runs_python_under_uv(runner: TestRunner):
                     f"exit {r.returncode}: {r.stderr[:300]!r}")
 
 
+def test_agents_declare_tools_under_the_key_claude_code_reads(runner: TestRunner):
+    """An agent's tool list is enforced only under `tools`.
+
+    `allowed-tools` is the key of commands and skills. Claude Code ignores it on an agent, and
+    an agent without `tools` inherits every tool, so a list under the wrong key restricts nothing.
+    """
+    print("\n📦 Testing agents declare their tool list under `tools`...")
+    agents_dir = Path(__file__).parent.parent / 'plugins' / 'requirements-framework' / 'agents'
+    agent_files = sorted(agents_dir.glob('*.md')) + sorted(agents_dir.glob('*.md.j2'))
+    runner.test("Agent files found", len(agent_files) > 0, str(agents_dir))
+
+    # sentry-triage needs the Sentry MCP tools, whose names differ per install.
+    agents_that_inherit_every_tool = {'sentry-triage'}
+
+    for agent_file in agent_files:
+        frontmatter = agent_file.read_text().split('---', 2)[1]
+        keys = {line.split(':', 1)[0] for line in frontmatter.splitlines() if ':' in line}
+        runner.test(f"{agent_file.name} has no allowed-tools key",
+                    'allowed-tools' not in keys,
+                    "rename it to tools")
+        agent_name = agent_file.name.split('.')[0]
+        runner.test(f"{agent_file.name} has a tools key, or inherits every tool on purpose",
+                    ('tools' in keys) != (agent_name in agents_that_inherit_every_tool),
+                    f"keys: {sorted(keys)}")
+
+
 def main():
     """Run all tests."""
     print("🧪 Requirements Framework Test Suite")
@@ -14079,6 +14105,9 @@ def main():
     test_prompt_submit_emits_at_most_one_context(runner)
     test_prepare_diff_scope_finds_lib_in_installed_plugin(runner)
     test_prepare_diff_scope_runs_python_under_uv(runner)
+
+    # Agent frontmatter: the tool list sits under the key Claude Code reads
+    test_agents_declare_tools_under_the_key_claude_code_reads(runner)
 
     return runner.summary()
 
