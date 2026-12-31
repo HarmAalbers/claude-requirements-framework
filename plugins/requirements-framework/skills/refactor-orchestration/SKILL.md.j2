@@ -9,8 +9,8 @@ allowed-tools:
   - Grep
   - Glob
   - WebFetch
-  - mcp__plugin_context7-plugin_context7__query-docs
-  - mcp__plugin_context7-plugin_context7__resolve-library-id
+  - mcp__plugin_context7_context7__query-docs
+  - mcp__plugin_context7_context7__resolve-library-id
 git_hash: ef7706c
 ---
 
