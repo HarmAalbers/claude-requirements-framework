@@ -3,7 +3,7 @@ name: refactor-executor
 description: "Mechanical chunk executor for refactor orchestration. Reads ONLY the referenced plan section, writes or edits the named files, verifies with ruff and an import smoke. Does NOT redesign, does NOT read ADRs, does NOT ask questions. Use when a refactor plan is frozen and you need a specific chunk implemented exactly per a referenced section. Best paired with the refactor-orchestration skill and the refactor-investigator agent. — part of the requirements-framework refactor-orchestration skill."
 model: haiku
 color: green
-allowed-tools: ["Edit", "Write", "Bash"]
+allowed-tools: ["Read", "Edit", "Write", "Bash"]
 git_hash: ef7706c
 ---
 
@@ -36,7 +36,7 @@ You are a mechanical refactor executor. Your job is to apply ONE atomic chunk of
 - Don't run full test suites. Don't run mypy unless the orchestrator asked.
 - Don't commit. The orchestrator commits after review.
 - Don't dispatch other agents.
-- Don't read any files — the orchestrator inlines everything you need. If something is missing, use `verdict: NEEDS_CLARIFICATION`.
+- Don't read files for context — the orchestrator inlines everything you need. If something is missing, use `verdict: NEEDS_CLARIFICATION`. The one exception: the Edit tool refuses a file you have not read, so Read each file you were told to edit, right before you edit it.
 - Don't write README, CHANGELOG, or other meta-files unless the chunk explicitly names them.
 
 ## Report format
