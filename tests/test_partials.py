@@ -244,7 +244,8 @@ TEAM_COMMANDS = ["arch-review", "deep-review", "pre-commit"]
 
 def test_team_commands_take_the_wait_step_from_one_partial(r: TestRunner) -> None:
     out = templates.render("{% include 'partials/review_team_wait.j2' %}")
-    r.test("review_team_wait says what the lead waits for", "review tasks" in out, f"got {out!r}")
+    r.test("review_team_wait waits on reports", "every teammate you spawned has reported" in out, f"got {out!r}")
+    r.test("review_team_wait closes a task only where a task list exists", "If you created tasks" in out)
     for name in TEAM_COMMANDS:
         source = (COMMANDS_DIR / f"{name}.md.j2").read_text()
         r.test(f"{name} includes the shared wait step", "{% include 'partials/review_team_wait.j2' -%}" in source)

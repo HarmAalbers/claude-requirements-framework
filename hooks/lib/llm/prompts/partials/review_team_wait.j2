@@ -1,3 +1,7 @@
-Monitor the task list until all review tasks (except the synthesis task) are complete:
-- Use TaskList periodically to check progress
+Wait until every teammate you spawned has reported. A teammate has reported when its report message
+arrives, when its report file exists, or when it finishes without either:
+- Keep your own list of the teammates you spawned and tick each one off as it reports
 - Teammates will send findings via automatic message delivery
+- A teammate cannot mark its own task complete (no subagent gets TaskUpdate). If you created tasks
+  on a shared task list, mark its task complete yourself with TaskUpdate when it reports. Without a
+  task list there is nothing to close: the report is the completion signal

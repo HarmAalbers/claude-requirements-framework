@@ -253,7 +253,7 @@ Always structure your response as:
 
 When running as a teammate in `/arch-review`:
 - Share findings via SendMessage to the team lead
-- Mark your task complete via TaskUpdate when done
+- The lead marks your task complete when your message arrives; you have no tool for that
 - Your findings participate in cross-validation:
   - SOLID findings corroborate your refactoring suggestions (same region = confirmed need)
   - TDD gaps in refactoring targets raise the priority of "Harden Before Depending"

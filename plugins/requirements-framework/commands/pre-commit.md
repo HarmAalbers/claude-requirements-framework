@@ -181,7 +181,6 @@ Each finding must have Location, Description, Impact, and Fix fields.
 End with ## Summary containing counts and Verdict (ISSUES FOUND | APPROVED).
 Write your complete report to the REPORT FILE below, then send the team lead
 only its path, your counts and your verdict via SendMessage.
-Mark your task as complete using TaskUpdate.
 REPORT FILE: <REVIEW_DIR>/agents/<agent-name>.md
 ```
 
@@ -196,9 +195,13 @@ Launch ALL teammates in a SINGLE message with multiple Task tool calls (parallel
 
 ### Step 7: Wait for Review Tasks
 
-Monitor the task list until all review tasks (except the synthesis task) are complete:
-- Use TaskList periodically to check progress
+Wait until every teammate you spawned has reported. A teammate has reported when its report message
+arrives, when its report file exists, or when it finishes without either:
+- Keep your own list of the teammates you spawned and tick each one off as it reports
 - Teammates will send findings via automatic message delivery
+- A teammate cannot mark its own task complete (no subagent gets TaskUpdate). If you created tasks
+  on a shared task list, mark its task complete yourself with TaskUpdate when it reports. Without a
+  task list there is nothing to close: the report is the completion signal
 - Allow up to 120 seconds per teammate
 
 If a teammate fails to complete within timeout:

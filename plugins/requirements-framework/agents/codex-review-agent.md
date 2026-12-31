@@ -156,7 +156,7 @@ When running as a teammate in `/deep-review` or `/pre-commit`:
 - If `which codex` fails (CLI not available): Output "Codex CLI not available — skipping Codex review" and EXIT immediately. Do not block the team.
 - If authentication fails: Output "Codex authentication required — skipping" and EXIT. Do not block the team.
 - Share findings via SendMessage to the team lead when running as a teammate.
-- Mark your task complete via TaskUpdate when done.
+- The lead marks your task complete when your message arrives; you have no tool for that.
 
 ### 6. Error Handling
 

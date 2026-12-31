@@ -13827,6 +13827,47 @@ def test_agents_declare_tools_under_the_key_claude_code_reads(runner: TestRunner
                     f"keys: {sorted(keys)}")
 
 
+REVIEW_TEAM_COMMANDS = ('arch-review', 'deep-review', 'pre-commit')
+
+
+def test_review_lead_closes_the_teammates_tasks(runner: TestRunner):
+    """A teammate cannot mark its own task complete: no subagent gets `TaskUpdate`.
+
+    So the team commands may not tell a teammate to do it. The lead may have no task tools either,
+    so it waits on the teammates' reports, and closes a task only where a task list exists.
+    """
+    print("\n📦 Testing the review lead closes the teammates' tasks...")
+    plugin_dir = Path(__file__).parent.parent / 'plugins' / 'requirements-framework'
+    told_to_close = re.compile(r'mark (your |the )?task (as )?complete', re.IGNORECASE)
+
+    for command in REVIEW_TEAM_COMMANDS:
+        for command_file in (plugin_dir / 'commands' / f'{command}.md.j2',
+                             plugin_dir / 'commands' / f'{command}.md'):
+            body = command_file.read_text().split('---', 2)[2]
+            runner.test(f"{command_file.name} tells no teammate to mark its task complete",
+                        not told_to_close.search(body),
+                        f"found: {told_to_close.findall(body)[:1]}")
+        runner.test(f"{command}.md waits until every teammate has reported",
+                    'until every teammate you spawned has reported' in body,
+                    "the wait step must count a review as done by its report")
+        runner.test(f"{command}.md does not wait on the task list",
+                    'Monitor the task list' not in body and 'Use TaskList periodically' not in body,
+                    "the lead may have no TaskList")
+        runner.test(f"{command}.md closes a task only where a task list exists",
+                    'If you created tasks' in body and 'mark its task complete yourself' in body,
+                    "closing a task is bookkeeping for sessions that have the task tools")
+
+    agents_dir = plugin_dir / 'agents'
+    for agent_file in sorted(agents_dir.glob('*.md')) + sorted(agents_dir.glob('*.md.j2')):
+        body = agent_file.read_text().split('---', 2)[2]
+        runner.test(f"{agent_file.name} does not tell the agent to use TaskUpdate",
+                    'TaskUpdate' not in body,
+                    "a subagent has no TaskUpdate; the lead closes its task")
+        runner.test(f"{agent_file.name} does not tell the agent to mark its task complete",
+                    not told_to_close.search(body),
+                    f"found: {told_to_close.findall(body)[:1]}")
+
+
 def main():
     """Run all tests."""
     print("🧪 Requirements Framework Test Suite")
@@ -14108,6 +14149,7 @@ def main():
 
     # Agent frontmatter: the tool list sits under the key Claude Code reads
     test_agents_declare_tools_under_the_key_claude_code_reads(runner)
+    test_review_lead_closes_the_teammates_tasks(runner)
 
     return runner.summary()
 

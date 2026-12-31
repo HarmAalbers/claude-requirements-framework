@@ -45,7 +45,7 @@ sentry:
   project: <sentry-project-slug>
 ```
 
-If neither file has a `sentry:` block with at least `org`: output "Sentry not configured — skipping triage" and EXIT (SendMessage that line to the lead and mark your task complete if in teammate mode). If `project` is missing, search org-wide and note that in the Scope section.
+If neither file has a `sentry:` block with at least `org`: output "Sentry not configured — skipping triage" and EXIT (SendMessage that line to the lead if in teammate mode). If `project` is missing, search org-wide and note that in the Scope section.
 
 ### 2. Load Sentry MCP tools
 
@@ -108,7 +108,7 @@ Vocabulary intentionally diverges from ADR-013 (`CLEAN`/`INFO` instead of `APPRO
 
 ### 6. Teammate mode
 
-When running as a teammate in `/arch-review`: share the report via SendMessage to the lead and mark your task complete via TaskUpdate — including on every skip path.
+When running as a teammate in `/arch-review`: share the report via SendMessage to the lead — including on every skip path. The lead marks your task complete when that message arrives.
 
 ## Guidelines
 

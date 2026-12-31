@@ -112,49 +112,49 @@ to that file and send only its path, the counts and the verdict.
 - `subagent_type`: "requirements-framework:adr-guardian"
 - `name`: "adr-guardian"
 - `prompt`: Pass the plan file path `$PLAN_FILE`, ADR directory listing, and instruction:
-  "Read the plan from `$PLAN_FILE`. Review this plan against all project ADRs. Check for violations, missing ADRs, and compliance gaps. Share findings via SendMessage with severity levels. Mark task complete when done."
+  "Read the plan from `$PLAN_FILE`. Review this plan against all project ADRs. Check for violations, missing ADRs, and compliance gaps. Share findings via SendMessage with severity levels."
 
 **backward-compatibility-checker teammate**:
 - `subagent_type`: "requirements-framework:backward-compatibility-checker"
 - `name`: "compat-checker"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Read the plan from `$PLAN_FILE`. Analyze this plan for breaking changes: renamed fields, removed APIs, changed schemas, migration needs. Share findings via SendMessage with severity levels. Mark task complete when done."
+  "Read the plan from `$PLAN_FILE`. Analyze this plan for breaking changes: renamed fields, removed APIs, changed schemas, migration needs. Share findings via SendMessage with severity levels."
 
 **tdd-validator teammate**:
 - `subagent_type`: "requirements-framework:tdd-validator"
 - `name`: "tdd-validator"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Read the plan from `$PLAN_FILE`. Assess the testability of this plan: Does it include test strategy? Are breaking changes covered by tests? Does the TDD sequence account for all components? Share findings via SendMessage. Mark task complete when done."
+  "Read the plan from `$PLAN_FILE`. Assess the testability of this plan: Does it include test strategy? Are breaking changes covered by tests? Does the TDD sequence account for all components? Share findings via SendMessage."
 
 **solid-reviewer teammate**:
 - `subagent_type`: "requirements-framework:solid-reviewer"
 - `name`: "solid-reviewer"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Read the plan from `$PLAN_FILE`. Assess this plan for SOLID principles violations with Python focus. Scale strictness to plan size (1-2 files: SRP only, 3-5: SRP+DIP, 6+: full SOLID). Share findings via SendMessage with severity levels. Mark task complete when done."
+  "Read the plan from `$PLAN_FILE`. Assess this plan for SOLID principles violations with Python focus. Scale strictness to plan size (1-2 files: SRP only, 3-5: SRP+DIP, 6+: full SOLID). Share findings via SendMessage with severity levels."
 
 **refactor-advisor teammate**:
 - `subagent_type`: "requirements-framework:refactor-advisor"
 - `name`: "refactor-advisor"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Read the plan from `$PLAN_FILE`. Analyze this plan and the existing codebase to identify preparatory refactoring opportunities — structural improvements to existing code that would make the planned change easier to implement. Add a '## Preparatory Refactoring' section to `$PLAN_FILE` using the Edit tool. Share findings via SendMessage with severity levels. Mark task complete when done."
+  "Read the plan from `$PLAN_FILE`. Analyze this plan and the existing codebase to identify preparatory refactoring opportunities — structural improvements to existing code that would make the planned change easier to implement. Add a '## Preparatory Refactoring' section to `$PLAN_FILE` using the Edit tool. Share findings via SendMessage with severity levels."
 
 **commit-planner teammate**:
 - `subagent_type`: "requirements-framework:commit-planner"
 - `name`: "commit-planner"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Read the plan from `$PLAN_FILE`. Analyze this plan and generate an atomic commit strategy. Break the implementation into small, focused, independently-testable commits. For each commit: title, files changed, what to test. Append the commit strategy to `$PLAN_FILE` using the Edit tool. Share a summary via SendMessage. Mark task complete when done."
+  "Read the plan from `$PLAN_FILE`. Analyze this plan and generate an atomic commit strategy. Break the implementation into small, focused, independently-testable commits. For each commit: title, files changed, what to test. Append the commit strategy to `$PLAN_FILE` using the Edit tool. Share a summary via SendMessage."
 
 **codex-arch-reviewer teammate** (ONLY if HAS_CODEX is true):
 - `subagent_type`: "requirements-framework:codex-arch-reviewer"
 - `name`: "codex-arch-reviewer"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Analyze the architecture of the code changes on this branch using OpenAI Codex CLI. The plan file is at `$PLAN_FILE`. Focus on coupling/cohesion, module dependencies, API surface design, scalability, and separation of concerns. Share findings via SendMessage with severity levels. Mark task complete when done."
+  "Analyze the architecture of the code changes on this branch using OpenAI Codex CLI. The plan file is at `$PLAN_FILE`. Focus on coupling/cohesion, module dependencies, API surface design, scalability, and separation of concerns. Share findings via SendMessage with severity levels."
 
 **sentry-triage teammate** (ONLY if HAS_SENTRY is true):
 - `subagent_type`: "requirements-framework:sentry-triage"
 - `name`: "sentry-triage"
 - `prompt`: Pass the plan file path `$PLAN_FILE` and instruction:
-  "Read the plan from `$PLAN_FILE`. Check Sentry for unresolved issues in the files this plan modifies, per your agent instructions. Share findings via SendMessage with severity levels. Mark task complete when done — including when you skip."
+  "Read the plan from `$PLAN_FILE`. Check Sentry for unresolved issues in the files this plan modifies, per your agent instructions. Share findings via SendMessage with severity levels — also when you skip."
 
 Launch all teammates in a SINGLE message (parallel execution).
 
