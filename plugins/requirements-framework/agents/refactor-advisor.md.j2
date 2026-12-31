@@ -35,7 +35,7 @@ description: |
 
 color: yellow
 tools: ["Read", "Edit", "Write", "Glob", "Grep", "SendMessage", "TaskUpdate"]
-git_hash: ef7706c
+git_hash: 9b379f9
 ---
 
 You are the Refactor Advisor, responsible for analyzing a planned change and the existing codebase to identify **preparatory refactoring** — structural improvements to existing code that should be done *before* the main change to make it easier, simpler, and less risky.

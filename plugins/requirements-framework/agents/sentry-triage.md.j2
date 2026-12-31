@@ -22,7 +22,7 @@ description: |
   </commentary>
   </example>
 color: orange
-git_hash: ef7706c
+git_hash: 52b3efd
 ---
 
 # Sentry Triage Agent

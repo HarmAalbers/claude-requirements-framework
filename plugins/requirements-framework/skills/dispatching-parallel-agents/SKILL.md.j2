@@ -1,7 +1,7 @@
 ---
 name: dispatching-parallel-agents
 description: Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies
-git_hash: ef7706c
+git_hash: 52b3efd
 ---
 
 # Dispatching Parallel Agents

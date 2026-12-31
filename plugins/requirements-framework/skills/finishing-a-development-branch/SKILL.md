@@ -1,7 +1,7 @@
 ---
 name: finishing-a-development-branch
 description: Use when implementation is complete, all tests pass, and it is time to decide how to integrate the work into the main branch
-git_hash: ef7706c
+git_hash: 52b3efd
 ---
 
 # Finishing a Development Branch

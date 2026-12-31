@@ -1,7 +1,7 @@
 ---
 name: verification-before-completion
 description: Use when about to claim work is complete, fixed, or passing, before committing, creating PRs, or moving to the next task
-git_hash: c356e45
+git_hash: 52b3efd
 ---
 
 # Verification Before Completion
