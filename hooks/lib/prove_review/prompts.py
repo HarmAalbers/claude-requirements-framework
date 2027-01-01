@@ -11,9 +11,12 @@ LENSES = {
     "contract": "Open the callers and callees of everything that changed. Look for signatures, "
                 "return values, types, defaults, config keys, names or formats where one side "
                 "changed and the other did not, and for APIs used in a way they do not support.",
-    "state": "Look at what happens over time: races, missing awaits or locks, shared mutable "
-             "state, stale caches, wrong lifecycle order, resources not released, retries, and "
-             "errors that are swallowed or leave half-finished work.",
+    "state": "Look at what happens over time. For each field, handle or service the new code "
+             "reads, find where it is set and cleared, and which entry points (start-up hooks, "
+             "plugins, other commands, tests) can reach the new code before or after that. Look "
+             "for races, missing awaits or locks, shared mutable state, stale caches, wrong "
+             "lifecycle order, resources not released, retries, and failures that nobody "
+             "observes, that are swallowed, or that leave half-finished work.",
     "input": "Feed the changed code unusual but possible input: null, empty, zero, negative, "
              "huge, duplicate, unicode, time zones, missing fields, hostile input. Look for "
              "crashes, wrong results, and security holes.",
