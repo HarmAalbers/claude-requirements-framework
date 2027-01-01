@@ -65,16 +65,18 @@ class ReviewPipeline:
         result = ReviewResult(target.base_sha, target.head_sha)
         diff = workspace.read_diff(target)
         if diff.strip():
-            candidates = self._candidates(target, diff, result)
+            candidates = sorted(self._candidates(target, diff, result),
+                                key=lambda f: (-f.confidence, -len(f.found_by)))
             self._log(f"{len(candidates)} candidate(s) to check, ${self._meter.cost_usd:.2f} so far")
             with (workspace.CheckoutPool(target.repo, target.head_sha) as checkouts,
                   ThreadPoolExecutor(proofs_at_once(os.cpu_count())) as pool):
                 settled = list(pool.map(
                     lambda f: self._settle(f, target, checkouts, result), candidates))
             result.rejected = [f for f in settled if f.status is Status.REJECTED]
+            result.unchecked = [f for f in settled if f.status is Status.UNCHECKED]
             order = list(Status)
             result.findings = sorted(
-                (f for f in settled if f.status is not Status.REJECTED),
+                (f for f in settled if f not in result.rejected + result.unchecked),
                 key=lambda f: (order.index(f.status), -f.confidence))
         result.cost_usd = self._meter.cost_usd
         result.seconds = time.monotonic() - started
@@ -116,7 +118,7 @@ class ReviewPipeline:
                     finding = self._judge(finding, target, path, result)
         except (workspace.TargetError, OSError) as e:
             result.errors.append(f"{finding.title}: {e}")
-            finding = replace(finding, status=_unsettled(finding), reason="not judged")
+            finding = replace(finding, status=Status.UNCHECKED)
         self._log(f"{finding.status.value}: {finding.file}:{finding.line} {finding.title}")
         return finding
 
@@ -147,12 +149,8 @@ class ReviewPipeline:
             real, reason = self._stages.judge(finding, target.base_sha, path)
         except ModelError as e:
             result.errors.append(f"judge {finding.title}: {e}")
-            return replace(finding, status=_unsettled(finding), reason="not judged")
+            return replace(finding, status=Status.UNCHECKED)
         if not real:
             return replace(finding, status=Status.REJECTED, reason=reason)
-        status = Status.PROVEN if finding.proof else _unsettled(finding)
-        return replace(finding, status=status, reason=reason)
-
-
-def _unsettled(finding: Finding) -> Status:
-    return Status.NOTE if finding.kind == "note" else Status.UNPROVEN
+        unproven = Status.NOTE if finding.kind == "note" else Status.UNPROVEN
+        return replace(finding, status=Status.PROVEN if finding.proof else unproven, reason=reason)

@@ -13,6 +13,7 @@ class Status(str, Enum):
     UNPROVEN = "unproven"    # judged real, but without a valid test
     NOTE = "note"            # nothing a test could show, e.g. a wrong comment
     REJECTED = "rejected"
+    UNCHECKED = "unchecked"  # the review stopped before anyone judged it
 
 
 @dataclass(frozen=True)
@@ -54,13 +55,14 @@ class ReviewResult:
     head_sha: str
     findings: list[Finding] = field(default_factory=list)
     rejected: list[Finding] = field(default_factory=list)
+    unchecked: list[Finding] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     cost_usd: float = 0.0
     seconds: float = 0.0
 
     @property
     def incomplete(self) -> bool:
-        """Some step failed, such as at a usage limit, so bugs may be missing or unchecked."""
+        """Some step failed, such as at a usage limit, so bugs may be missing."""
         return bool(self.errors)
 
 

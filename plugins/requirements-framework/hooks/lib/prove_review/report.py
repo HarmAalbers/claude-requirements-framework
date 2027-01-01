@@ -12,7 +12,7 @@ from .workspace import encode
 
 _SECTIONS = (
     (Status.PROVEN, "Proven bugs", "Each has a test that fails on this code and passes with the fix."),
-    (Status.UNPROVEN, "Likely bugs, not proven", "Without a valid proof, or not judged."),
+    (Status.UNPROVEN, "Likely bugs, not proven", "Judged real, but without a valid proof."),
     (Status.NOTE, "Notes", "Problems no test can show."),
 )
 
@@ -49,17 +49,19 @@ def to_markdown(result: ReviewResult) -> str:
     parts = ["# Prove Review", f"`{result.base_sha[:10]}..{result.head_sha[:10]}`: {counts}"]
     if result.incomplete:
         parts.append("**This review is incomplete.** Some steps failed (see the end), so bugs may "
-                     "be missing and some findings below were not checked.")
+                     "be missing.")
     numbered = list(enumerate(result.findings, 1))
     for status, title, explanation in _SECTIONS:
         chosen = [_render(n, f) for n, f in numbered if f.status is status]
         if chosen:
             parts += [f"## {title}", explanation, *chosen]
     if not result.findings:
-        parts.append("No bugs found.")
-    if result.rejected:
-        parts += ["## Checked and rejected",
-                  "\n".join(f"- `{f.file}:{f.line}` {f.title}" for f in result.rejected)]
+        parts.append("No bugs confirmed." if result.incomplete else "No bugs found.")
+    for title, findings in (("Not checked, so possibly wrong", result.unchecked),
+                            ("Checked and rejected", result.rejected)):
+        if findings:
+            parts += [f"## {title}",
+                      "\n".join(f"- `{f.file}:{f.line}` {f.title}" for f in findings)]
     if result.errors:
         parts += ["## Problems during the review", "\n".join(f"- {e}" for e in result.errors)]
     parts.append(f"Cost ${result.cost_usd:.2f} at list price, {result.seconds / 60:.1f} minutes.")

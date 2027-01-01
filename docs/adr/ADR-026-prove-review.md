@@ -22,6 +22,8 @@ bugs is the easier half: separating real ones from plausible ones is where revie
 5. **Judge.** A call that did not write the test decides whether it asserts what the project intends.
 
 Results come in three lists: proven, judged real but unproven, and notes that no test could show.
+Candidates are checked surest first. Any that a failure or a spent budget left unjudged are listed
+apart and do not count as findings: in the first scored run, 81 of them were reported as likely bugs.
 
 The engine is `hooks/lib/prove_review/`, standard library only. The bundle build copies it into the plugin,
 so unlike `/v3-review` (ADR-018) it runs outside this repo. It calls the `claude` CLI, so it uses the

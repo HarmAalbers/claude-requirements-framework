@@ -435,13 +435,14 @@ def test_pipeline_failures(r):
             r.test("all finders failing is an error, never 'no bugs'", True)
         res, _ = run_pipeline(repo, {**answers, "merge": {"groups": [list(range(len(LENSES)))]},
                                      "prove": attempt_writer(), "judge": broken})
-        r.test("a failed judge keeps the proof, without calling the bug judged",
-               [f.status for f in res.findings] == [Status.UNPROVEN] and res.findings[0].proof
-               and "not judged" in res.findings[0].reason, str(res.findings))
+        r.test("what the judge never saw is not reported as a finding", not res.findings, str(res))
+        r.test("but is kept apart, with its proof",
+               [f.status for f in res.unchecked] == [Status.UNCHECKED] and res.unchecked[0].proof,
+               str(res.unchecked))
         note = {"findings": [{**raw(finding(kind="note")), "extra": 1}]}
         res, _ = run_pipeline(repo, {**answers, "find": note, "judge": broken})
-        r.test("an unjudged note stays a note, and unknown fields are ignored",
-               all(f.status is Status.NOTE for f in res.findings) and res.findings)
+        r.test("the same holds for a note, and unknown fields are ignored",
+               res.unchecked and not res.findings, str(res))
 
         def costly(_request):
             raise claude_cli.ModelError("limit", cost_usd=3.0)
@@ -450,6 +451,25 @@ def test_pipeline_failures(r):
         res, _ = run_pipeline(repo, {**answers, "merge": {"groups": []}}, max_usd=1.0)
         r.test("a spent budget stops new work and says so",
                any("budget" in e for e in res.errors), str(res.errors))
+        r.test("and leaves the rest unchecked instead of reporting it",
+               res.unchecked and not res.findings, str(res))
+        doubts = {"findings": [{**raw(finding()), "line": n, "confidence": c}
+                               for n, c in ((1, 0.3), (2, 0.9), (3, 0.6))]}
+        groups = [list(range(n, 3 * len(LENSES), 3)) for n in range(3)]
+        seen = []
+        def note_order(request):
+            seen.append(float(request.label.rsplit(" ", 1)[1]))
+            return {"real": True, "reason": ""}
+        doubts["findings"] = [{**f, "kind": "note", "title": f"sure {f['confidence']}"}
+                              for f in doubts["findings"]]
+        cores, pipeline.os.cpu_count = pipeline.os.cpu_count, lambda: 1
+        try:
+            run_pipeline(repo, {**answers, "find": doubts, "merge": {"groups": groups},
+                                "judge": note_order})
+        finally:
+            pipeline.os.cpu_count = cores
+        r.test("the surest candidates are checked first, so a budget goes to them",
+               seen == [0.9, 0.6, 0.3], str(seen))
 
 
 def test_claude_cli(r):
