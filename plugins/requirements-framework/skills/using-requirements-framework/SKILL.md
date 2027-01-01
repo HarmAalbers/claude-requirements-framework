@@ -1,7 +1,7 @@
 ---
 name: using-requirements-framework
 description: Use when starting any conversation to establish skill discovery and invocation practices
-git_hash: 52b3efd
+git_hash: 1e5f719
 ---
 
 <EXTREMELY-IMPORTANT>

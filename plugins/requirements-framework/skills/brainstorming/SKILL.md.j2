@@ -1,7 +1,7 @@
 ---
 name: brainstorming
 description: "Use when facing any creative work - creating features, building components, adding functionality, or modifying behavior, before any implementation begins"
-git_hash: 52b3efd
+git_hash: 1e5f719
 ---
 
 # Brainstorming Ideas Into Designs

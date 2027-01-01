@@ -1,7 +1,7 @@
 ---
 name: executing-plans
 description: Use when there is a written implementation plan to execute in a separate session with review checkpoints
-git_hash: 52b3efd
+git_hash: 1e5f719
 ---
 
 # Executing Plans
