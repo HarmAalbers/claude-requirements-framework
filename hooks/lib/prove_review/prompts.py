@@ -124,6 +124,7 @@ Answer:
 - test_files: paths of the test files, relative to the checkout. test_command: one shell command,
   run from the checkout root, that runs only that test and exits non-zero when it fails.
 - setup_command: what to run first in a clean checkout to install what the test needs, or "".
+  This checkout may already hold packages that a clean one lacks; name those too.
 """
 
 

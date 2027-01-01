@@ -15,7 +15,8 @@ bugs is the easier half: separating real ones from plausible ones is where revie
 1. **Find.** Six read-only reviewers read the diff from different angles. On development cases three of five
    hard bugs were seen by one reviewer only, so agreement between them is not used as evidence.
 2. **Merge.** Reports of one defect become one finding.
-3. **Prove.** An agent writes a test and a minimal fix in a throwaway checkout.
+3. **Prove.** An agent writes a test and a minimal fix in a throwaway checkout. A few checkouts are
+   shared: each is reset before reuse, which undoes edits but keeps installed packages and builds.
 4. **Check.** The engine resets the checkout and runs the test itself: it must fail on the change, twice,
    and pass with the fix. It also runs on the old code, which shows whether the bug is a regression.
 5. **Judge.** A call that did not write the test decides whether it asserts what the project intends.

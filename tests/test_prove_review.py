@@ -296,6 +296,33 @@ def test_temp_files(r):
         r.test("and go when the checkout goes", not scratch.exists())
 
 
+def test_checkout_pool(r):
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = make_repo(tmp)
+        (repo / ".gitignore").write_text("built/\n")
+        git(repo, "add", "."), git(repo, "commit", "-qm", "ignore builds")
+        head = workspace.git(repo, "rev-parse", "HEAD").strip()
+        with workspace.CheckoutPool(repo, head) as pool:
+            with pool.lend() as first:
+                (first / "calc.py").write_text("edited")
+                (first / "stray.py").write_text("x")
+                (first / "built").mkdir()
+                (first / "built" / "lib").write_text("slow to build")
+                workspace.git(first, "checkout", "--quiet", "--force", "--detach", "HEAD~1")
+                with pool.lend() as second:
+                    r.test("checkouts in use at the same time are separate", first != second)
+            with pool.lend() as again:
+                r.test("a returned checkout is used again", again in (first, second))
+                with pool.lend() as other:
+                    used = first if first in (again, other) else None
+                    r.test("with every edit undone and the reviewed commit back",
+                           used is not None and (used / "calc.py").read_text() == BAD
+                           and not (used / "stray.py").exists()
+                           and workspace.git(used, "rev-parse", "HEAD").strip() == head)
+                    r.test("and installed or built files kept", (first / "built" / "lib").exists())
+        r.test("the pool removes its checkouts", not first.exists() and not second.exists())
+
+
 def test_proofs_at_once(r):
     r.test("proofs leave half the cores free, and number at most five",
            [pipeline.proofs_at_once(n) for n in (None, 1, 4, 10, 64)] == [1, 1, 2, 5, 5])
@@ -342,6 +369,16 @@ def test_pipeline(r):
                and "test_half.py" not in res.findings[0].proof.fix_patch)
         r.test("and how to install what the test needs",
                res.findings[0].proof.setup == "pip install x")
+        several = {"findings": [{**raw(finding()), "line": n} for n in range(1, 7)]}
+        res, model = run_pipeline(repo, {**answers, "find": several,
+                                         "merge": {"groups": [list(range(n, 6 * len(LENSES), 6))
+                                                              for n in range(6)]}})
+        provers = [c.cwd for c in model.calls if c.label.startswith("prove")]
+        r.test("proofs share a few checkouts instead of each making its own",
+               len(provers) == 6 and len(set(provers)) <= pipeline.proofs_at_once(os.cpu_count()),
+               str(provers))
+        r.test("and sharing does not spoil a proof",
+               [f.status for f in res.findings] == [Status.PROVEN] * 6, str(res))
         named = lambda f: lambda req: {"findings": [{**raw(finding()), "file": f(req.cwd)}]}  # noqa: E731
         absolute, _ = run_pipeline(repo, {**answers, "find": named(lambda cwd: f"{cwd}/calc.py")})
         r.test("a path into the throwaway checkout is reported relative to the repository",

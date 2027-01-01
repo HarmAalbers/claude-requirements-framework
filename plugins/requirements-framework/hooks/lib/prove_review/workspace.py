@@ -8,7 +8,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
+import threading
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
@@ -166,3 +167,48 @@ def reset(path: Path, sha: str) -> None:
     """Undo every edit in a checkout, keeping ignored files such as installed packages."""
     git(path, "checkout", "--quiet", "--force", "--detach", sha)
     git(path, "clean", "-fdq")
+
+
+class CheckoutPool:
+    """Lends out checkouts and takes them back, so what one proof installs or builds serves the next."""
+
+    def __init__(self, repo: Path, sha: str):
+        self._repo, self._sha = repo, sha
+        self._idle: list[Path] = []
+        self._made = ExitStack()
+        self._lock = threading.Lock()
+
+    def __enter__(self) -> CheckoutPool:
+        return self
+
+    def __exit__(self, *_error: object) -> None:
+        self._made.close()
+
+    @contextmanager
+    def lend(self) -> Iterator[Path]:
+        path = self._reuse() or self._make()
+        try:
+            yield path
+        finally:
+            with self._lock:
+                self._idle.append(path)
+
+    def _reuse(self) -> Path | None:
+        """An idle checkout without the last user's edits, or None if there is none fit for use."""
+        while True:
+            with self._lock:
+                if not self._idle:
+                    return None
+                path = self._idle.pop()
+            try:
+                reset(path, self._sha)
+                return path
+            except (TargetError, OSError):
+                continue  # left broken, such as by a killed git; the pool still removes it
+
+    def _make(self) -> Path:
+        new = checkout(self._repo, self._sha)
+        path = new.__enter__()
+        with self._lock:
+            self._made.push(new)
+        return path

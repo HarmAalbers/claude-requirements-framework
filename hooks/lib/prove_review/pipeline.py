@@ -67,8 +67,10 @@ class ReviewPipeline:
         if diff.strip():
             candidates = self._candidates(target, diff, result)
             self._log(f"{len(candidates)} candidate(s) to check, ${self._meter.cost_usd:.2f} so far")
-            with ThreadPoolExecutor(proofs_at_once(os.cpu_count())) as pool:
-                settled = list(pool.map(lambda f: self._settle(f, target, result), candidates))
+            with (workspace.CheckoutPool(target.repo, target.head_sha) as checkouts,
+                  ThreadPoolExecutor(proofs_at_once(os.cpu_count())) as pool):
+                settled = list(pool.map(
+                    lambda f: self._settle(f, target, checkouts, result), candidates))
             result.rejected = [f for f in settled if f.status is Status.REJECTED]
             order = list(Status)
             result.findings = sorted(
@@ -105,9 +107,9 @@ class ReviewPipeline:
                 return found
 
     def _settle(self, finding: Finding, target: workspace.Target,
-                result: ReviewResult) -> Finding:
+                checkouts: workspace.CheckoutPool, result: ReviewResult) -> Finding:
         try:
-            with workspace.checkout(target.repo, target.head_sha) as path:
+            with checkouts.lend() as path:
                 if finding.kind == "bug":
                     finding = self._prove(finding, target, path, result)
                 if finding.status is not Status.REJECTED:
