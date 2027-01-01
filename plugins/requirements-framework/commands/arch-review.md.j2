@@ -160,8 +160,7 @@ Launch all teammates in a SINGLE message (parallel execution).
 
 ### Step 5: Wait for Reviews
 
-Monitor task list until all review tasks complete:
-- Use TaskList periodically
+{% include 'partials/review_team_wait.j2' -%}
 - Allow up to 120 seconds per teammate (240 for sentry-triage — it makes remote Sentry MCP queries)
 - If a teammate times out, note the gap and proceed
 

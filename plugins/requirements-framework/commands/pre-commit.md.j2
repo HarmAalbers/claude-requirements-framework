@@ -172,9 +172,7 @@ Launch ALL teammates in a SINGLE message with multiple Task tool calls (parallel
 
 ### Step 7: Wait for Review Tasks
 
-Monitor the task list until all review tasks (except the synthesis task) are complete:
-- Use TaskList periodically to check progress
-- Teammates will send findings via automatic message delivery
+{% include 'partials/review_team_wait.j2' -%}
 - Allow up to 120 seconds per teammate
 
 If a teammate fails to complete within timeout:

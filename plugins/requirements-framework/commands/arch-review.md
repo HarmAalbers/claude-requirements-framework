@@ -184,8 +184,9 @@ Launch all teammates in a SINGLE message (parallel execution).
 
 ### Step 5: Wait for Reviews
 
-Monitor task list until all review tasks complete:
-- Use TaskList periodically
+Monitor the task list until all review tasks (except the synthesis task) are complete:
+- Use TaskList periodically to check progress
+- Teammates will send findings via automatic message delivery
 - Allow up to 120 seconds per teammate (240 for sentry-triage — it makes remote Sentry MCP queries)
 - If a teammate times out, note the gap and proceed
 

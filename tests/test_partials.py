@@ -239,6 +239,17 @@ def test_review_output_dir_names_the_files(r: TestRunner) -> None:
     r.test("review_output_dir treats an existing RAPPORT.md as a re-review", "re-review" in out)
 
 
+TEAM_COMMANDS = ["arch-review", "deep-review", "pre-commit"]
+
+
+def test_team_commands_take_the_wait_step_from_one_partial(r: TestRunner) -> None:
+    out = templates.render("{% include 'partials/review_team_wait.j2' %}")
+    r.test("review_team_wait says what the lead waits for", "review tasks" in out, f"got {out!r}")
+    for name in TEAM_COMMANDS:
+        source = (COMMANDS_DIR / f"{name}.md.j2").read_text()
+        r.test(f"{name} includes the shared wait step", "{% include 'partials/review_team_wait.j2' -%}" in source)
+
+
 def test_review_output_dir_needs_no_caller_vars(r: TestRunner) -> None:
     try:
         templates.render("{% include 'partials/review_output_dir.j2' %}")
@@ -377,6 +388,7 @@ def main() -> int:
     test_review_report_file_reply_fits_subagents_and_teammates(r)
     test_review_output_dir_follows_the_project_docs_layout(r)
     test_review_output_dir_names_the_files(r)
+    test_team_commands_take_the_wait_step_from_one_partial(r)
     test_review_output_dir_needs_no_caller_vars(r)
     test_review_commands_resolve_the_review_dir(r)
     test_review_commands_may_write_the_synthesis(r)
