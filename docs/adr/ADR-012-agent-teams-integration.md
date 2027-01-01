@@ -6,6 +6,7 @@ Amended (2026-02-13): Team commands promoted to primary review approach
 Amended (2026-02-16): /pre-commit upgraded to team-based with subagent fallback
 Amended (2026-02-17): /deep-review overhaul — all agents always run, no max_teammates cap, code-simplifier as teammate
 Amended (2026-05-20): Prohibition against removing /plan-review and /quality-check superseded by [[ADR-015]] — the /req conductor provides equivalent lightweight UX at no user-facing cost. Both commands removed in plugin v4.0.0.
+Amended (2027-01-01): A review team no longer depends on `TeamCreate` or a shared task list — see "Teams without team and task tools".
 
 > **Amendment (2026-07-09):** The runtime hooks this ADR introduced
 > (`TeammateIdle`, `TaskCompleted`) and the `hooks.agent_teams` config
@@ -56,6 +57,27 @@ Both hooks are registered and enabled by default. They follow the same fail-open
 ### Feature Gate (Removed)
 
 The env var gate (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`) has been removed. Team commands now execute directly without requiring an opt-in flag. If `TeamCreate` fails at runtime (e.g., Agent Teams not available in the user's Claude Code version), the command should catch the error and fall back to the equivalent subagent command gracefully.
+
+### Teams without team and task tools (2027-01-01)
+
+Claude Code sessions exist in which the lead has no `TeamCreate`, `TaskCreate`, `TaskUpdate`, `TaskList` or
+`TeamDelete`: the session has one implicit team, named agents and `SendMessage` work, and there is no shared task
+list. No subagent receives `TaskUpdate` in any session, listed or not. Both were observed in the `/arch-review`
+runs of 2026-12-31 and 2027-01-01 (`docs/reviews/2026-12-31-agent-tools-key/RAPPORT.md`). The team commands
+therefore follow these rules:
+
+1. **A review is complete when its report arrives**: the teammate's report message, or its report file, or the
+   teammate finishing or timing out. Task state is never the completion signal.
+2. **A teammate never closes its own task.** Where a task list exists, the lead marks the task complete when the
+   report arrives. That is bookkeeping, not a condition for going on.
+3. **A missing tool is not a failure.** Without `TeamCreate` the lead creates no team and no tasks, spawns the
+   teammates as named agents into the implicit team, keeps its own list of whom it spawned, and skips `TeamDelete`.
+   Cross-validation through `SendMessage` is kept.
+4. **A `TeamCreate` call that fails** (the tool exists and errors) is handled per command: `/pre-commit` falls back
+   to sequential subagents; `/arch-review` and `/deep-review` take the route of rule 3.
+5. **The wait rule has one source**, the partial `review_team_wait.j2`, included by the three commands.
+
+This replaces Implementation Note 8 and the fallback sentence above where they differ.
 
 ### Configuration
 
@@ -149,7 +171,7 @@ Considered but not chosen. TeammateIdle and TaskCompleted are distinct lifecycle
 5. **Cross-validation severity adjustment**: Findings confirmed by 2+ agents get escalated; contradicted findings note disagreement
 6. **Teammate timeout**: Team commands should set a per-teammate response timeout (configurable, default 120s). If a teammate fails to produce findings, the lead proceeds with available findings and notes the gap in output. Partial results are better than no results.
 7. **Team cleanup resilience**: Team artifacts are cleaned up at command completion. If cleanup fails (teammate rejects shutdown, TeamDelete errors), log the failure and proceed. Stale teams do not block future operations.
-8. **Graceful TeamCreate failure**: If `TeamCreate` fails (e.g., Agent Teams not available in the user's Claude Code version), catch the error and log it. In plugin v4.0.0+ there is no lightweight subagent fallback (the previous fallback commands `/plan-review` and `/quality-check` were removed per [[ADR-015]]). Users on Claude Code versions without Agent Teams support should pin to plugin v3.x or upgrade Claude Code.
+8. **Graceful TeamCreate failure** (superseded 2027-01-01 by "Teams without team and task tools"): If `TeamCreate` fails (e.g., Agent Teams not available in the user's Claude Code version), catch the error and log it. In plugin v4.0.0+ there is no lightweight subagent fallback (the previous fallback commands `/plan-review` and `/quality-check` were removed per [[ADR-015]]). Users on Claude Code versions without Agent Teams support should pin to plugin v3.x or upgrade Claude Code.
 
 ## Files Created/Modified
 
