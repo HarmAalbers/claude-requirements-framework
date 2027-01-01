@@ -143,6 +143,11 @@ If RUN_TOOL_VALIDATOR is true:
 
 ### Step 5: Create Review Team
 
+If you do not have `TeamCreate` (the session has one implicit team and no shared task list), that is
+not a failure: create no team and no tasks, and take the task list below as your own list of the
+teammates to spawn. Spawn each one as a named agent in the next step, into the implicit team;
+`SendMessage` reaches it by that name, so cross-validation works as described.
+
 Use TeamCreate:
 ```
 team_name: "pre-commit-{timestamp}"
@@ -165,7 +170,7 @@ For EACH enabled review agent flag, create a task:
 Then create a synthesis task:
 - **Task**: "Cross-validate and synthesize findings" — blocked by all review tasks above, assigned to lead
 
-**Fallback**: If TeamCreate fails, log the error and skip to Step 9 (subagent fallback).
+**Fallback**: If you have TeamCreate and the call fails, log the error and skip to Step 9 (subagent fallback).
 
 ### Step 6: Spawn Teammates
 
@@ -241,7 +246,7 @@ After applying rules:
 
 **Subagent Fallback** — handles cases where team mode was not used:
 - If USE_TEAM was false (single review agent): run the single enabled review agent as a subagent
-- If TeamCreate failed in Step 5: run all enabled review agents as subagents (sequential)
+- If a TeamCreate call failed in Step 5: run all enabled review agents as subagents (sequential)
 
 ### Step 10: Aggregate and Verdict
 
@@ -277,10 +282,10 @@ the top, see Step 1b), then print it and the path.
 
 ### Step 11: Cleanup
 
-If a team was created (USE_TEAM was true and TeamCreate succeeded):
+If teammates were spawned (USE_TEAM was true and Step 6 ran):
 1. Send shutdown_request to all remaining teammates via SendMessage
 2. Wait briefly for shutdown responses
-3. Use TeamDelete to clean up team resources
+3. If you created a team with TeamCreate, use TeamDelete to clean up team resources; without one there is nothing to delete
 4. Log and proceed on any cleanup failure — never block on cleanup errors
 
 ## Agent Selection Logic:

@@ -80,6 +80,7 @@ Set flags:
 
 ### Step 3: Create Architecture Team
 
+{% include 'partials/review_team_without_tools.j2' %}
 Use TeamCreate:
 ```
 team_name: "arch-review-{timestamp}"
@@ -226,7 +227,7 @@ If verdict is APPROVED, the framework's PostToolUse hook (`auto-satisfy-skills.p
 
 1. Send shutdown_request to all remaining teammates
 2. Wait briefly for responses
-3. Use TeamDelete to clean up team resources
+3. If you created a team with TeamCreate, use TeamDelete to clean up team resources; without one there is nothing to delete
 
 ## Output Format
 

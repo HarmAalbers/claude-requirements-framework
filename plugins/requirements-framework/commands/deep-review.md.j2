@@ -78,6 +78,7 @@ This step uses a subagent (not a teammate) because it runs deterministic linters
 
 ### Step 4: Create Review Team
 
+{% include 'partials/review_team_without_tools.j2' %}
 Use TeamCreate to create the team:
 ```
 team_name: "deep-review-{timestamp}"
@@ -220,7 +221,7 @@ the top, see Step 1b), then print it and the path.
 
 1. Send shutdown_request to all remaining teammates via SendMessage
 2. Wait briefly for shutdown responses
-3. Use TeamDelete to clean up team resources
+3. If you created a team with TeamCreate, use TeamDelete to clean up team resources; without one there is nothing to delete
 
 ## Output Format
 

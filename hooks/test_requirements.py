@@ -13830,6 +13830,31 @@ def test_agents_declare_tools_under_the_key_claude_code_reads(runner: TestRunner
 REVIEW_TEAM_COMMANDS = ('arch-review', 'deep-review', 'pre-commit')
 
 
+def test_team_commands_work_without_team_tools(runner: TestRunner):
+    """A lead may have no `TeamCreate`, task tools or `TeamDelete` (ADR-012, amended 2027-01-01).
+
+    The create step then says what to do instead, and cleanup deletes a team only if one was created.
+    """
+    print("\n📦 Testing the team commands work without team tools...")
+    commands_dir = Path(__file__).parent.parent / 'plugins' / 'requirements-framework' / 'commands'
+
+    for command in REVIEW_TEAM_COMMANDS:
+        source = (commands_dir / f'{command}.md.j2').read_text()
+        runner.test(f"{command}.md.j2 takes the route without team tools from the shared partial",
+                    "{% include 'partials/review_team_without_tools.j2' %}" in source)
+        body = (commands_dir / f'{command}.md').read_text().split('---', 2)[2]
+        create_step = body.split('Use TeamCreate', 1)[0]
+        runner.test(f"{command}.md says what to do without TeamCreate before it asks for it",
+                    'If you do not have `TeamCreate`' in create_step,
+                    "the lead must read the route before the step that needs the tool")
+        runner.test(f"{command}.md spawns into the implicit team without a task list",
+                    'create no team and no tasks' in body and 'implicit team' in body)
+        runner.test(f"{command}.md deletes a team only if it created one",
+                    'If you created a team with TeamCreate, use TeamDelete' in body
+                    and '\n3. Use TeamDelete' not in body,
+                    "without TeamCreate there is no team to delete")
+
+
 def test_review_lead_closes_the_teammates_tasks(runner: TestRunner):
     """A teammate cannot mark its own task complete: no subagent gets `TaskUpdate`.
 
@@ -14153,6 +14178,7 @@ def main():
     # Agent frontmatter: the tool list sits under the key Claude Code reads
     test_agents_declare_tools_under_the_key_claude_code_reads(runner)
     test_review_lead_closes_the_teammates_tasks(runner)
+    test_team_commands_work_without_team_tools(runner)
 
     return runner.summary()
 

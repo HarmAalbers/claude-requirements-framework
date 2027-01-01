@@ -102,6 +102,11 @@ This step uses a subagent (not a teammate) because it runs deterministic linters
 
 ### Step 4: Create Review Team
 
+If you do not have `TeamCreate` (the session has one implicit team and no shared task list), that is
+not a failure: create no team and no tasks, and take the task list below as your own list of the
+teammates to spawn. Spawn each one as a named agent in the next step, into the implicit team;
+`SendMessage` reaches it by that name, so cross-validation works as described.
+
 Use TeamCreate to create the team:
 ```
 team_name: "deep-review-{timestamp}"
@@ -250,7 +255,7 @@ the top, see Step 1b), then print it and the path.
 
 1. Send shutdown_request to all remaining teammates via SendMessage
 2. Wait briefly for shutdown responses
-3. Use TeamDelete to clean up team resources
+3. If you created a team with TeamCreate, use TeamDelete to clean up team resources; without one there is nothing to delete
 
 ## Output Format
 

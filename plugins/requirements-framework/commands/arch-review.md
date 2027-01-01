@@ -104,6 +104,11 @@ Set flags:
 
 ### Step 3: Create Architecture Team
 
+If you do not have `TeamCreate` (the session has one implicit team and no shared task list), that is
+not a failure: create no team and no tasks, and take the task list below as your own list of the
+teammates to spawn. Spawn each one as a named agent in the next step, into the implicit team;
+`SendMessage` reaches it by that name, so cross-validation works as described.
+
 Use TeamCreate:
 ```
 team_name: "arch-review-{timestamp}"
@@ -256,7 +261,7 @@ If verdict is APPROVED, the framework's PostToolUse hook (`auto-satisfy-skills.p
 
 1. Send shutdown_request to all remaining teammates
 2. Wait briefly for responses
-3. Use TeamDelete to clean up team resources
+3. If you created a team with TeamCreate, use TeamDelete to clean up team resources; without one there is nothing to delete
 
 ## Output Format
 
