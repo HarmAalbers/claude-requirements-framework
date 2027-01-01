@@ -72,5 +72,5 @@ class ProofChecker:
             target.write_bytes(workspace.encode(content))
         with tempfile.TemporaryDirectory() as cache:
             # A fresh bytecode cache per run: a stale one could hide the fix or the bug.
-            env = {**processes.user_environment(os.environ), "PYTHONPYCACHEPREFIX": cache}
+            env = {**processes.user_environment(os.environ, self._path), "PYTHONPYCACHEPREFIX": cache}
             return processes.run(["bash", "-c", attempt.command], self._path, env, self._timeout_s)

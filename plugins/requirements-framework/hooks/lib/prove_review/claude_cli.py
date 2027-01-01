@@ -48,10 +48,10 @@ def build_command(request: ModelRequest) -> list[str]:
     return command + (["--allowedTools", tools] if tools else [])
 
 
-def claude_environment(env: Mapping[str, str]) -> dict[str, str]:
+def claude_environment(env: Mapping[str, str], path: Path | None = None) -> dict[str, str]:
     """`claude` runs reviewed code through its Bash tool, so it gets its login and no other secret."""
     login = _LOGIN + tuple(prefix for flag, prefix in _CLOUD_LOGIN.items() if env.get(flag))
-    return {**processes.user_environment(env),
+    return {**processes.user_environment(env, path),
             **{k: v for k, v in env.items() if k.startswith(login)}}
 
 
@@ -74,8 +74,9 @@ class ClaudeCli:
 
     def run(self, request: ModelRequest) -> ModelReply:
         try:
-            done = processes.run(build_command(request), Path(request.cwd),
-                                 claude_environment(os.environ), request.timeout_s, request.prompt)
+            cwd = Path(request.cwd)
+            done = processes.run(build_command(request), cwd, claude_environment(os.environ, cwd),
+                                 request.timeout_s, request.prompt)
         except OSError as e:
             raise ModelError(f"cannot start claude: {e}") from e
         if done.timed_out:

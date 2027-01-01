@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 import time
@@ -41,6 +42,11 @@ class MeteredModel:
             self.cost_usd += cost_usd
 
 
+def proofs_at_once(cores: int | None) -> int:
+    """Each proof may build and test the whole project, so leave the user half the machine."""
+    return min(5, max(1, (cores or 1) // 2))
+
+
 def _log(text: str) -> None:
     print(f"[prove-review] {text}", file=sys.stderr, flush=True)
 
@@ -61,7 +67,7 @@ class ReviewPipeline:
         if diff.strip():
             candidates = self._candidates(target, diff, result)
             self._log(f"{len(candidates)} candidate(s) to check, ${self._meter.cost_usd:.2f} so far")
-            with ThreadPoolExecutor(self._workers) as pool:
+            with ThreadPoolExecutor(proofs_at_once(os.cpu_count())) as pool:
                 settled = list(pool.map(lambda f: self._settle(f, target, result), candidates))
             result.rejected = [f for f in settled if f.status is Status.REJECTED]
             order = list(Status)

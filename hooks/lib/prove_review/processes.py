@@ -24,12 +24,19 @@ class Completed:
     timed_out: bool = False
 
 
-def user_environment(env: Mapping[str, str]) -> dict[str, str]:
-    """The user's environment for running reviewed code: no secrets, nothing of ours."""
+def user_environment(env: Mapping[str, str], path: Path | None = None) -> dict[str, str]:
+    """The user's environment for running reviewed code: no secrets, nothing of ours.
+
+    Given a checkout, temp files go next to it, so that they are removed with it.
+    """
     clean = {k: v for k, v in env.items() if not _SECRET.search(k)}
     if _SAVED_PATH in clean:
         clean["PATH"] = clean.pop(_SAVED_PATH)
         clean.pop("VIRTUAL_ENV", None)
+    if path:
+        scratch = path.parent / "tmp"
+        scratch.mkdir(exist_ok=True)
+        clean["TMPDIR"] = str(scratch)
     return clean
 
 

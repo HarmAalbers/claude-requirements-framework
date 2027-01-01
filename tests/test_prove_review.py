@@ -17,7 +17,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks" / "lib"))
 
-from prove_review import claude_cli, cli, merging, processes, proof, report, stages, workspace  # noqa: E402
+from prove_review import claude_cli, cli, merging, pipeline, processes, proof, report, stages, workspace  # noqa: E402
 from prove_review.models import (  # noqa: E402
     Finding, ModelReply, ProofAttempt, ReviewResult, Status,
 )
@@ -283,6 +283,21 @@ def _proof_cases(r, path, head, base, good):
     slow = ProofAttempt({"test_half.py": "import time; time.sleep(9)"}, good.command, FIX)
     quick = proof.ProofChecker(path, head, base, timeout_s=1)
     r.test("a hanging test is no proof", not quick.check(slow).valid)
+
+
+def test_temp_files(r):
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = make_repo(tmp)
+        with workspace.checkout(repo, git(repo, "rev-parse", "HEAD")) as path:
+            scratch = Path(processes.user_environment(os.environ, path)["TMPDIR"])
+            (scratch / "junk").write_text("")
+            r.test("temp files of reviewed code stay outside the code", path not in scratch.parents)
+        r.test("and go when the checkout goes", not scratch.exists())
+
+
+def test_proofs_at_once(r):
+    r.test("proofs leave half the cores free, and number at most five",
+           [pipeline.proofs_at_once(n) for n in (None, 1, 4, 10, 64)] == [1, 1, 2, 5, 5])
 
 
 def test_secrets_stay_out(r):
