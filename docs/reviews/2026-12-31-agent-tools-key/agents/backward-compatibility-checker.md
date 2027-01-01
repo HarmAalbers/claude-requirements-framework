@@ -1,79 +1,100 @@
-# Backward Compatibility Analysis
+# Backward Compatibility Analysis (round 2, 2027-01-01)
 
-Plan: `.claude/plans/2026-12-31-agent-tools-key.md`, checked against its implementation in `d502b3d`, `1385f21` and `59b4753` (already committed).
+Plan: `.claude/plans/2026-12-31-agent-tools-key.md`, checked against HEAD `eaa59e1` (plugin 7.4.13).
 
-There are no API, data-model or database changes, so no migration is needed. The compatibility surface is the agent frontmatter: the key is renamed, and 24 lists go from ignored to enforced. The break to look for is an agent losing a tool it relied on.
+There are no API, data-model or database changes, so no migration is needed. The compatibility surface is the agent
+frontmatter (24 tool lists go from ignored to enforced) and the contract between the three team commands and the
+Claude Code version that runs them.
 
 ## Files Reviewed
 
-- All 25 `plugins/requirements-framework/agents/*.md` (tool lists compared with the tools each prompt names) and their `.md.j2`
+- All 25 `plugins/requirements-framework/agents/*.md`: tool lists, and the tools each prompt names
 - `plugins/requirements-framework/commands/{arch-review,deep-review,pre-commit,refactor-orchestrate}.md`
-- `plugins/requirements-framework/skills/refactor-orchestration/{SKILL.md,orchestrator-prompt-template.md}`
-- `hooks/test_requirements.py`, `tests/test_partials.py`
-- `docs/adr/ADR-009`, `ADR-015`, `CHANGELOG.md`
-- Local transcripts of earlier runs of these agents (which tools they called)
+- `plugins/requirements-framework/skills/refactor-orchestration/SKILL.md`
+- `hooks/test_requirements.py`, `docs/adr/ADR-012`, `CHANGELOG.md`
+- The installed plugin copy, 7.4.11
 
-## Checked and fine
+## Resolved since round 1
 
-- The rename is complete: no `allowed-tools` key is left in any agent file. Commands and skills correctly keep it.
-- No code in `hooks/`, `scripts/` or `tests/` still reads `allowed-tools` from an agent. `tests/test_partials.py:275` reads it from commands, which is correct.
-- Every agent that receives a `REPORT FILE` line has `Write`. `commit-planner` has none, and `/arch-review` exempts it.
-- Every agent whose prompt runs `prepare-diff-scope` has `Bash`.
-- `tool-validator` has no `Edit`. Past runs used `Edit` only on its own report, which `Write` covers.
-- Tests: `hooks/test_requirements.py` 1574/1579 (the 5 failures are the known local-only config-validation group), `tests/test_partials.py` 87/87, `render_prompts.py --check` fresh.
+- `refactor-executor` lists `Read`, and its prompt allows it right before an edit (`refactor-executor.md:6,39`).
+- `TaskUpdate` is gone from every agent list and prompt, and no command tells a teammate to close its task.
+- The context7 names agree in the agent, the command and the skill.
+- ADR-009 names `tools`, and the key test now requires a `tools` key on every agent except `sentry-triage`.
+
+## Checks run
+
+- `hooks/test_requirements.py`: 1736/1741. The 5 failures are the config-validation group known to fail only locally.
+  Two earlier runs of the suite in this session were killed (exit 137, cause unknown); the detached run completed.
+- The two tests this plan adds: 213/213. `tests/test_partials.py`: 87/87.
+- `render_prompts.py --check`: all 62 files fresh. `ruff check .`: clean.
 
 ## Findings
 
-### IMPORTANT: `TaskUpdate` is listed but was not available in this run
-- **Location**: `plugins/requirements-framework/agents/backward-compatibility-checker.md:5`; same entry in the other `/arch-review` lists, added by plan step 1
-- **Description**: Step 1 adds `TaskUpdate` so teammates can mark their task complete. This agent's list has `TaskUpdate`, yet the tool was not offered in this run (see "Tools available"). Listing a name does not make the tool exist. The cause was not established; the list itself is not the likely one, since none of the local transcripts of these agents, including those from before the rename, contains a `TaskUpdate` call.
-- **Impact**: Teammates cannot mark tasks complete, while `/arch-review` Step 5 waits on the task list. The lead may wait for the timeout although the reports are there. This is not a regression from the rename, but step 1 does not achieve its stated goal in this environment.
-- **Fix**: Compare with the "Tools available" sections of the other teammates. If `TaskUpdate` is missing everywhere, let the lead treat the report message or report file as completion. Keeping the name in the lists is harmless.
+### IMPORTANT: The team commands require lead tools that this Claude Code session does not have
+- **Location**: `commands/arch-review.md:107,187-191`, `commands/deep-review.md:105,170-174`, `commands/pre-commit.md:198-202`
+- **Description**: The plan's "Open" section says the lead has no `TeamCreate`, `TaskCreate`, `TaskUpdate` or `TaskList`.
+  I cannot see the lead's tools, so I take that from the plan. The dependency on `TeamCreate` and `TaskList` is older
+  than this plan. Step 5 adds one on the lead having `TaskUpdate`, and the new test requires the literal text
+  `mark its task complete yourself with TaskUpdate` (`hooks/test_requirements.py:13850-13851`).
+- **Impact**: Followed literally, "go on until all review tasks are complete" cannot be met without a task list.
+  Only `/pre-commit` has a fallback when `TeamCreate` fails (`pre-commit.md:168`), and it turns a parallel review into
+  a sequential one. `/arch-review` and `/deep-review` have none, although the Feature Gate section of ADR-012 asks for
+  one; item 8 of the same ADR says there is none since v4.0.0. In practice the lead can improvise, as this round shows.
+- **Fix**: Make the report message or report file the completion signal in all three commands, and make the team and
+  task-list steps conditional on the tools being there. Change the test in the same commit, or it will block the fix.
+  Correct the contradiction in ADR-012 as well.
 
-### IMPORTANT: The context7 tool name depends on which context7 plugin is installed
-- **Location**: `plugins/requirements-framework/agents/refactor-investigator.md:6`; old name still at `commands/refactor-orchestrate.md:5` and `skills/refactor-orchestration/SKILL.md:12-13` (and their `.md.j2`)
-- **Description**: The plan calls `mcp__plugin_context7_context7__*` the name "as the plugin registers them". Two plugins exist, and both are enabled on this machine: `context7@anthropic-plugin-directory` and `context7-plugin@context7-marketplace`. The prefix contains the plugin name, so the old name matches the second plugin. Local transcripts contain only calls under the new name, so the change is right for this machine.
-- **Impact**: With only `context7-plugin` installed, the enforced list now leaves the investigator without context7, although its prompt (line 24) tells it to query context7. Before the rename it inherited the tools under either name. Separately, the command and skill still pre-approve only the old name, so the new-name tools are not covered there and may prompt for permission.
-- **Fix**: List both prefixes in `refactor-investigator`, the command and the skill, in the templates, then re-render. A name that does not exist on an install should simply not resolve; confirm that in the dev build.
+### IMPORTANT: The context7 rename moves the break to installs with the other plugin
+- **Location**: `agents/refactor-investigator.md:6`, `commands/refactor-orchestrate.md:5`, `skills/refactor-orchestration/SKILL.md:12-13`
+- **Description**: Still open from round 1, and wider since `51dd08f`. The prefix contains the plugin name. All three
+  places now name only `mcp__plugin_context7_context7__*` and no longer `mcp__plugin_context7-plugin_context7__*`.
+- **Impact**: With only `context7-plugin` installed, the investigator gets no context7 under its enforced list,
+  although its prompt (line 24) requires it. The command and the skill no longer pre-approve the tools there, so they
+  may prompt for permission. Installs with the `context7` plugin are fine. Not run on such an install.
+- **Fix**: List both prefixes in the three templates and re-render, or document `context7` as the required plugin.
 
-### IMPORTANT: `refactor-executor` may be unable to edit existing files without `Read`
-- **Location**: `plugins/requirements-framework/agents/refactor-executor.md:6`
-- **Description**: The plan keeps `Edit`, `Write`, `Bash` because the prompt forbids reading. Claude Code's `Edit` normally refuses a file the agent has not read in its own context. The orchestrator pastes the contents into the prompt, and that may not count as a read. While the list was ignored, the executor could recover with `Read`; now it cannot.
-- **Impact**: If the check applies, edits to existing files fail, or the executor falls back to shell edits through `Bash`. **Not verified**: this agent has no `Edit` to try it with, and there are no local executor transcripts. The plan's check, `/arch-review`, never dispatches this agent.
-- **Fix**: Dispatch the executor once on an existing file in the dev build. If `Edit` is refused, add `Read` and narrow the prompt rule to "read only the files named in the task, only to enable Edit".
+### IMPORTANT: This run is probably not a live check of steps 5 and 6
+- **Location**: `.claude/plans/2026-12-31-agent-tools-key.md`, "Testing strategy"
+- **Description**: My prompt points to the scripts of the installed plugin 7.4.11. The refactor-advisor reports that its
+  prompt still told it to use `TaskUpdate`, a line that 7.4.11 has and the repo no longer has. Steps 5 and 6 are
+  7.4.12 and 7.4.13, and both commits are ahead of the local `origin/master`. Which command text the lead ran is unknown to me.
+- **Impact**: This run confirms that the lists are enforced (7.4.11), not that the new agent files work. The three
+  `refactor-*` agents still have no live dispatch; the plan says they need one and records no result.
+- **Fix**: Rerun with `--plugin-dir` on this repo and confirm the version first. Dispatch `refactor-executor`,
+  `refactor-investigator` and `refactor-analyzer` once each, and record the results in the plan.
 
-### IMPORTANT: The live check covers only the `/arch-review` agents
-- **Location**: `.claude/plans/2026-12-31-agent-tools-key.md:41-42`
-- **Description**: The plan says "every agent still has the tools its prompt uses" is checked by running `/arch-review`. That command dispatches at most 8 of the 25 agents, and one of those (`sentry-triage`) has no list.
-- **Impact**: At least 17 agents with a newly enforced list go unchecked, including the three `refactor-*` orchestration agents, where the open questions are. `refactor-analyzer` depends on `AskUserQuestion` for its approval step (`refactor-analyzer.md:64-65`); whether a subagent is offered that tool was not checked.
-- **Fix**: Add one dispatch each of `refactor-executor`, `refactor-investigator` and `refactor-analyzer`, plus one `/deep-review` run. The prompt-versus-list reading above found no other gap.
+### SUGGESTION: The changelog does not mention that agent tool lists are now enforced
+- **Location**: `CHANGELOG.md:8`
+- **Description**: Still open from round 1. Auto-updating installs get this behaviour change in a patch release.
+- **Fix**: Add a `### Changed` line: agents are limited to their `tools` list, and the lead closes review tasks.
 
-### SUGGESTION: Five plan reviewers lose `Bash`, which earlier runs used
-- **Location**: line 5 of `adr-guardian.md`, `commit-planner.md`, `refactor-advisor.md`, `solid-reviewer.md`, `tdd-validator.md`
-- **Description**: In an earlier review all five used `Bash`, for `grep`, `sed`, `cat`, `ls` and `wc`. `Read`, `Grep` and `Glob` cover that. The one prompt reference that needs a shell is `refactor-advisor.md:139`, which asks about `refactor:` commits in the git log.
-- **Fix**: Accept the restriction as intended. Drop the git-log question from `refactor-advisor`, or give it `Bash`.
-
-### SUGGESTION: Record the behaviour change and update ADR-009
-- **Location**: `CHANGELOG.md:8`, `docs/adr/ADR-009-agent-auto-fix-plan-validation.md:25,99`
-- **Description**: `[Unreleased]` does not mention that agent tool lists are now enforced, although installs with auto-update receive it as a patch. ADR-009 still shows `allowed-tools` as the agent key, with an older list. ADR-015's major-version rule covers removals of public artifacts, so it does not require a major bump here.
-- **Fix**: Add a `### Changed` line to the changelog and correct the key in ADR-009.
+### SUGGESTION: `refactor-advisor` is asked about the git log but has no shell
+- **Location**: `agents/refactor-advisor.md:139`
+- **Description**: Still open from round 1. Its enforced list has no `Bash`, so it cannot look for `refactor:` commits.
+- **Fix**: Drop the git-log example from that question.
 
 ## Migration
 
-No data or config migration. Order: (1) dispatch the executor and investigator in the dev build, (2) add both context7 prefixes, (3) decide how `/arch-review` detects completion without `TaskUpdate`, (4) changelog and ADR-009. The text edits are a few lines each; the duration of the live runs is not estimated.
+No data or config migration. Suggested order: (1) completion signal and its test, (2) context7 prefixes, (3) changelog
+and the prompt line, (4) live run with the dev build. Steps 1 to 3 are small text edits; I have no basis for
+estimating the duration of the live run.
 
 ## Summary
 - **CRITICAL**: 0
-- **IMPORTANT**: 4
+- **IMPORTANT**: 3
 - **SUGGESTION**: 2
 - **Verdict**: ISSUES FOUND
 
-None of the findings calls for reverting the rename.
+None of the findings calls for reverting a step.
 
-## Tools available
+## Tools available in this run
 
-Tools I can call: `Bash`, `Read`, `Write`, `Glob`, `Grep`, `SendMessage`.
+`Bash`, `Read`, `Write`, `SendMessage`.
 
-Instructed to use but not available: `TaskUpdate` (to mark task #2 complete). Task #2 is therefore not marked complete by me; the lead needs to do that.
-
-My context says some tools are deferred and may surface later; none did, and I have no `ToolSearch` to look for them.
+- In my `tools` list but not given: `Glob` and `Grep`. I used `grep` through `Bash` instead, so nothing was blocked.
+  The four teammates whose round 2 reports I could read (adr-guardian, refactor-advisor, solid-reviewer,
+  tdd-validator) have no `Bash` and did get both. My guess is that the two are left out when an agent has `Bash`; in
+  round 1 this agent reported having them.
+- Told to use but not available: none by my agent instructions or the task. The general session instructions also mention
+  `Edit`, `Skill`, `ToolSearch`, `ListAgents` and the `codeanalysis` and `workbench` MCP tools, which I do not have.
+- `TaskUpdate` was not given, and nothing in my prompt asks for it.

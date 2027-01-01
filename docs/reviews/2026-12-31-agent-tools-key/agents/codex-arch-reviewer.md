@@ -1,65 +1,76 @@
-# Codex Architecture Review
+# Codex Architecture Review (round 2)
 
 ## Plan Context
-`.claude/plans/2026-12-31-agent-tools-key.md`. Intent: rename `allowed-tools` to `tools` in all 24 agents so the tool lists are enforced for the first time, after first correcting the lists that would break (teammate tools, context7 names).
+`.claude/plans/2026-12-31-agent-tools-key.md`: rename the agents' `allowed-tools` key to `tools`, so the lists are enforced, after correcting the lists that would break. Steps 5 and 6 move task closing to the lead. The "Open" section says the lead may lack the task tools too.
 
-Scope reviewed: `52b3efd..HEAD` (d502b3d, 1385f21, 59b4753). Static review; findings come from Codex, then the cited source was checked with grep and short reads. No tests were run.
+Scope: `d502b3d~1..eaa59e1`, `docs/reviews` excluded, plus the working-tree plan (with its uncommitted "Open", "Commit Plan" and "Preparatory Refactoring" sections). Codex ran read-only and ran no tests.
+
+**Run history.** The first two Codex runs, started from a foreground shell command, were killed (exit 137; the second log ends in "turn interrupted"). The cause is not established. The third, as a background task, finished with exit 0. The findings below are from that run.
+
+**What was checked afterwards.** I confirmed findings 2, 3, 5, the `AskUserQuestion` use in 4 and the tool lists by reading the source. The harness behaviour in findings 1 and 4 (which Codex supports with the Claude Code docs) was not checked here.
 
 ## Files Reviewed
-- `plugins/requirements-framework/agents/*.md` and `*.md.j2` (24 agents)
-- `plugins/requirements-framework/.claude-plugin/plugin.json`
-- `hooks/test_requirements.py`
-- `tests/test_partials.py`
-- Read for context: commands, skills, hooks, `docs/adr/ADR-009-agent-auto-fix-plan-validation.md`
+- `plugins/requirements-framework/agents/*.md.j2` and renderings
+- `plugins/requirements-framework/commands/{arch-review,deep-review,pre-commit}.md.j2`
+- `plugins/requirements-framework/skills/refactor-orchestration/`
+- `hooks/test_requirements.py`, `tests/test_partials.py`
+
+Paths below are relative to `plugins/requirements-framework/` unless they start with `hooks/` or `tests/`.
 
 ## Findings
 
-### IMPORTANT: Refactor analyzer depends on a tool subagents do not get (pre-existing)
-- **Location**: `plugins/requirements-framework/agents/refactor-analyzer.md.j2:6,64-65`; `plugins/requirements-framework/skills/refactor-orchestration/orchestrator-prompt-template.md:276`
-- **Description**: The analyzer lists `AskUserQuestion` and needs it for approval of proposed diffs. Codex states, citing the Claude Code subagent docs, that this tool is removed from subagents even when listed. The use in the source is verified; the harness behaviour was not independently checked.
-- **Impact**: Phase F cannot complete its approval step when an observation reaches count=3. Not caused by this branch.
-- **Fix**: The analyzer returns structured proposals; the orchestrator asks the user and dispatches the approved edits.
+### CRITICAL: Review orchestration depends on lead tools that may not exist
+- **Location**: `commands/arch-review.md.j2:83,163-169,233`, `commands/deep-review.md.j2:81,146-152,228`, `commands/pre-commit.md.j2:122,174-180,258`
+- **Description**: All three commands need team creation, a shared task list and lead-side `TaskUpdate`. The plan's "Open" section records a session where the lead had none. `allowed-tools` grants permission; it cannot provide a missing tool. `/pre-commit` handles a failed `TeamCreate`, but not an implicit team without tasks.
+- **Impact**: The workflow cannot run as written and may stall waiting, although teammates delivered their reports.
+- **Fix**: Track completion by received reports, explicit skips and timeouts. Make task bookkeeping and team creation/deletion conditional, each on its own.
+- **Note (mine)**: this is the plan's known open point. Codex rates it CRITICAL; since reports still arrive through `SendMessage`, IMPORTANT is also defensible.
 
-### IMPORTANT: Tests permit silently unrestricted agents
-- **Location**: `hooks/test_requirements.py:13804-13820`; `tests/test_partials.py:205-216`
-- **Description**: The new test only rejects `allowed-tools`; nothing requires `tools`. The report test passes when there is no `tools:` line.
-- **Impact**: Deleting `tools`, or misspelling it (`tool:`), passes both tests and restores inheritance of every tool. This is the invariant the branch introduces.
-- **Fix**: Require a non-empty `tools` list for every agent except an explicit exception set (`sentry-triage`).
+### IMPORTANT: Sentry skip path still tells the teammate to close its task
+- **Location**: `agents/sentry-triage.md.j2:48` (and its rendering); `hooks/test_requirements.py:13841-13861`
+- **Description**: Line 48 says "mark your task complete if in teammate mode", which contradicts line 111 ("The lead marks your task complete"). The test checks that phrasing in commands only; in agent bodies it looks just for `TaskUpdate`.
+- **Impact**: The skip path asks for an operation no subagent can do. Step 5 missed it.
+- **Fix**: Drop the clause, and apply the `told_to_close` regex to agent bodies too (allowing "The lead marks ...").
 
-### IMPORTANT: context7 tool names diverge across the refactor workflow
-- **Location**: `plugins/requirements-framework/commands/refactor-orchestrate.md.j2:5`; `plugins/requirements-framework/skills/refactor-orchestration/SKILL.md.j2:12-13` (and their renderings)
-- **Description**: 1385f21 fixed the investigator to `mcp__plugin_context7_context7__*`; the command and skill still use `mcp__plugin_context7-plugin_context7__*`.
-- **Impact**: On commands and skills this key grants pre-approval, so the tools are not removed, but the real tools are not pre-approved: unexpected permission prompts, possibly interrupting unattended runs. Outside the plan's stated scope.
-- **Fix**: Update both templates, re-render, and add a consistency test over the context7 names.
+### IMPORTANT: Executor dispatch contradicts the executor's new Read rule
+- **Location**: `agents/refactor-executor.md.j2:6,39`; `skills/refactor-orchestration/orchestrator-prompt-template.md:165`
+- **Description**: `ec2906b` added `Read`, and the agent says to Read each file right before editing it. The dispatch template it is actually launched with still says "DO NOT read any files or grep the codebase".
+- **Impact**: Contradictory instructions; an obedient executor has its `Edit` refused.
+- **Fix**: In the template, forbid exploratory reads only and permit reading the edit targets.
 
-### SUGGESTION: Teammate capabilities are duplicated without a contract test
-- **Location**: `plugins/requirements-framework/agents/adr-guardian.md.j2:5`; `plugins/requirements-framework/commands/arch-review.md.j2:105-157`; `tests/test_partials.py:205-223`
-- **Description**: Codex reports 13 agents repeating one identical seven-tool list and 4 repeating another. Tests check `Write` only, not `SendMessage`, `TaskUpdate` or the `Bash` needed by `diff_scope_load.j2`.
-- **Impact**: The mismatch fixed by d502b3d can return without CI noticing.
-- **Fix**: Assert required tool subsets per role, keeping the `commit-planner` reporting exception.
+### IMPORTANT: Analyzer depends on an unavailable interactive tool (carried over)
+- **Location**: `agents/refactor-analyzer.md.j2:6,64-68`; `skills/refactor-orchestration/orchestrator-prompt-template.md:274-285`
+- **Description**: The analyzer owns user approval through `AskUserQuestion`, which per the Claude Code subagent docs (as cited by Codex) is filtered from subagents even when listed.
+- **Impact**: The retrospective cannot complete its promotion and approval step.
+- **Fix**: Return proposed diffs; the orchestrator asks the user and dispatches the approved edits.
 
-### SUGGESTION: ADR-009 still prescribes the ignored key
-- **Location**: `docs/adr/ADR-009-agent-auto-fix-plan-validation.md:25,99`
-- **Description**: The ADR describes agent permissions with `allowed-tools` and gives a copyable frontmatter example.
-- **Impact**: A new agent copied from it gets every tool.
-- **Fix**: Amend to `tools`.
+### IMPORTANT: Report-file rule conflicts with the plan edits `/arch-review` asks for (carried over in part)
+- **Location**: `commands/arch-review.md.j2` (Step 4, refactor-advisor prompt); `hooks/lib/llm/prompts/partials/review_report_file.j2`; `agents/refactor-advisor.md.j2:146-148,274`
+- **Description**: The advisor is told to Edit the plan, gets a `REPORT FILE` line, and the included partial then says "Write only that file: never edit code or any other file". Round 1 saw plan edits denied; the instruction conflict itself is a separate cause to fix.
+- **Impact**: A required plan section can go missing.
+- **Fix**: In team reviews the lead is the only plan writer; teammates return proposed sections in their reports. Keep the standalone auto-fix behaviour separate.
 
-### Note from this run (not from Codex, not counted)
-`codex-arch-reviewer.md:25` lists `TaskUpdate`, and this agent was spawned with `SendMessage` but without `TaskUpdate`. So listing a tool does not guarantee it is available (possibly the task tools are off in this session; cause not checked). The plan's step 1 adds `TaskUpdate` to the teammates on the assumption it will be there; check this in the live `/arch-review` run.
+### SUGGESTION: One source for the review wait rule
+- **Location**: the wait step of the three commands; `hooks/test_requirements.py:13850-13852`
+- **Description**: Three templates duplicate the completion policy, and the test pins its exact wording, including the assumption that the lead has `TaskUpdate`.
+- **Fix**: The shared partial the plan proposes (`review_team_wait.j2`), with per-command timeouts; test the rendered behaviour.
 
-## Other checks (Codex)
-- No script, hook or render partial reads `allowed-tools` from agent files; `tests/test_partials.py:275` targets commands, which is correct.
-- `refactor-executor` without `Read` matches its dispatch protocol.
-- All 24 template and rendered tool lists match.
-- `/arch-review`, `/deep-review` and `/pre-commit` teammates list the tools their dispatch prompts require.
+### SUGGESTION: Protect role-specific tool contracts (carried over)
+- **Location**: `hooks/test_requirements.py:13817-13826`; `tests/test_partials.py:205-216`; `agents/refactor-investigator.md.j2:6`
+- **Description**: A missing or misspelled `tools` key now fails (round 1 resolved), but an empty list passes. `SendMessage` is not asserted. The context7 names agree today but are maintained in three places and depend on the installation.
+- **Fix**: Assert non-empty lists, required tools per role and equal context7 names across the workflow.
+
+## Resolved since round 1
+`TaskUpdate` is out of every agent list; `refactor-executor` has `Read`; the context7 names agree; ADR-009 names `tools`; the key test requires `tools`.
 
 ## Summary
-- **CRITICAL**: 0
-- **IMPORTANT**: 3
+- **CRITICAL**: 1
+- **IMPORTANT**: 4
 - **SUGGESTION**: 2
 - **Verdict**: ISSUES FOUND
 
-## Tools available
-`Bash`, `Read`, `Write`, `Glob`, `Grep`, `SendMessage`
+## Tools available in this run
+`Bash`, `Read`, `Write`, `SendMessage`
 
-Told to use but not available: `TaskUpdate` (task #7 could not be marked complete).
+- Listed in the agent's `tools` on this branch but not given here: `Glob`, `Grep`.
+- Told to use but not available: `TaskUpdate`. The instructions this agent ran with still say "Mark your task complete via TaskUpdate", a line the branch's template no longer has, so this run apparently used an older agent definition than HEAD. It is therefore not a live check of the branch's version of this agent.

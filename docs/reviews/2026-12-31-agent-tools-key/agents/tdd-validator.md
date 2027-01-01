@@ -1,92 +1,103 @@
-# TDD review: agent tool lists under `tools`
+# TDD review, round 2: agent tool lists under `tools`
 
-Plan: `.claude/plans/2026-12-31-agent-tools-key.md`
+Plan: `.claude/plans/2026-12-31-agent-tools-key.md`. Reviewed 2027-01-01 against the working tree, with all six
+steps committed. This replaces the round 1 report, which is in commit `eaa59e1`.
 
-The three steps are already committed (d502b3d, 1385f21, 59b4753), so the plan was compared with the
-code as it stands. No tests were run (no Bash tool); statements about tests come from reading them.
+No tests were run (no Bash tool). Statements about tests come from reading them.
 
-**Verdict**: APPROVED, with two IMPORTANT gaps to close.
+**Verdict**: APPROVED, with three IMPORTANT gaps.
 
-## Checks
+## TDD Review Summary
 
 | Question | Answer |
 |---|---|
 | Test strategy present? | Yes, `## Testing strategy` |
-| TDD sequence? | Yes for step 3 (red before, green after); none for steps 1 and 2 |
-| Tests per component? | Step 3 yes; steps 1 and 2 have no automated test |
-| Breaking change covered? | Partly: the key is tested, the tool lists that are now enforced are not |
-| Tests wired in? | Yes: the new test is registered in `main()` (`hooks/test_requirements.py:14103`); CI runs that suite and `tests/test_*.py` |
+| TDD sequence? | Yes, "red, then green". Not applied to steps 1 to 3, which have no test |
+| Tests per component? | Steps 4 and 6 yes; step 5 yes with a hole (IMPORTANT 1); steps 1 to 3 none |
+| Breaking change (lists now enforced) covered? | Partly: key and absence of `TaskUpdate` are tested, required tools are not |
+| Tests wired in? | Yes, `hooks/test_requirements.py:14145-14146`; CI runs that suite, `tests/test_*.py` and `render_prompts.py --check` |
+
+Resolved since round 1: the key test now requires `tools` on every agent except `sentry-triage`
+(`hooks/test_requirements.py:13825`), and the context7 names agree in the agent, command and skill.
 
 ## Findings
 
-### IMPORTANT 1: steps 1 and 2 have no regression test
+### IMPORTANT 1: one agent still tells the teammate to close its task, and the step 5 test misses it
 
-The rename makes the lists matter, so a wrong list is the breaking change. The plan leaves that to a
-manual `/arch-review` run. Part of it is static and can be tested:
+`agents/sentry-triage.md:48` and `agents/sentry-triage.md.j2:48` still say "SendMessage that line to the lead and
+mark your task complete if in teammate mode". Line 111 of the same file says the lead does that, so the prompt
+contradicts itself, and step 5 is not finished.
 
-- **Step 1**: every agent that `arch-review`, `deep-review` or `pre-commit` spawns as a teammate, if it
-  has a `tools` line, lists `SendMessage` and `TaskUpdate`. If someone drops one, no current test fails.
-- **Step 2**: no agent list contains the old prefix `mcp__plugin_context7-plugin_context7__`.
-  This pins only the spelling, not whether the plugin registers that name.
+Cause: `test_review_lead_closes_the_teammates_tasks` applies its `told_to_close` pattern only to the three
+commands. For agents it only looks for the word `TaskUpdate` (`hooks/test_requirements.py:13857`), which this
+sentence does not contain.
 
-The manual run also cannot cover step 2: `/arch-review` does not spawn `refactor-investigator`.
+Fix, test first: also assert `not told_to_close.search(body)` in the agent loop. By reading, it goes red on exactly
+the two sentry-triage files; the other agents say "The lead marks your task complete", which the pattern does
+not match. Then drop the clause from line 48 of the template and render.
 
-Suggested addition to the plan's testing strategy:
+### IMPORTANT 2: steps 1 to 3 still have no regression test (open from round 1)
+
+No test fails when:
+
+- a teammate's list loses `SendMessage` (step 1);
+- the old `mcp__plugin_context7-plugin_context7__` prefix returns in an agent, command or skill (step 2);
+- `refactor-executor` loses `Read` (step 3).
+
+These are static facts, and under enforcement each loss removes a tool the agent's work needs. The plan's "Not
+covered" paragraph does not name them. Proposed text for the testing strategy:
 
 ```markdown
-- `test_review_teammates_may_report_and_close_their_task`: each agent spawned as a teammate by
-  arch-review, deep-review or pre-commit lists `SendMessage` and `TaskUpdate`, or has no `tools` key.
-  Red before step 1.
-- `test_agents_name_context7_tools_as_registered`: no agent lists
-  `mcp__plugin_context7-plugin_context7__*`. Red before step 2.
-- Live check: also spawn `refactor-investigator` once and let it list its tools.
+- `test_agents_list_the_tools_their_role_needs`: every agent the three team commands spawn lists
+  `SendMessage`, or is `sentry-triage`; every agent that lists `Edit` also lists `Read`.
+- `test_context7_tools_are_named_as_registered`: no agent, command or skill contains
+  `mcp__plugin_context7-plugin_context7__`.
 ```
 
-Since the steps are committed, show red by temporarily reverting one list.
+The current lists satisfy both, so show red by temporarily undoing one list. The second test pins the spelling only,
+not that the plugin registers the name.
 
-### IMPORTANT 2: the key test passes when an agent has no list at all
+### IMPORTANT 3: the open point has no test plan, and the current test pins the text it questions
 
-`test_agents_declare_tools_under_the_key_claude_code_reads` (`hooks/test_requirements.py:13804`) only
-asserts that `allowed-tools` is absent. Delete the `tools:` line, or misspell it as `tool:`, and it stays
-green while the agent inherits every tool, which is the plan's original problem.
-`test_review_agents_may_write_their_report` (`tests/test_partials.py:205`) also accepts a missing line.
+The plan's `## Open` says the lead has no `TeamCreate`, `TaskCreate`, `TaskUpdate` or `TaskList` in this session.
+The step 5 test requires the literal sentence "mark its task complete yourself with TaskUpdate" in all three
+commands (`hooks/test_requirements.py:13851`), and its docstring says the lead "has the tool". Any fix
+of the open point therefore starts by changing this test.
 
-Fix: also assert that `tools` is present, with `sentry-triage` as the one named exception.
+The plan should say which behaviour is wanted, then the test follows. For example: the wait step counts a review as
+done when the teammate's report message arrives, and uses the task list only when the lead has those tools.
 
-### SUGGESTION 1: old context7 names remain outside the agents
+I did not check the lead's tools myself; this rests on the plan's statement.
 
-`commands/refactor-orchestrate.md(.j2):5` and `skills/refactor-orchestration/SKILL.md(.j2):12-13` still
-use `mcp__plugin_context7-plugin_context7__*`. The plan keeps the `allowed-tools` key there but does not
-mention the names. Fix them, or record them under "Left as it is"; if fixed, widen the step 2 test to
-commands and skills.
+### SUGGESTION 1: list the `refactor-*` live dispatch under `## Open`
 
-### SUGGESTION 2: stale comment and count
+The plan says the three `refactor-*` agents "need their own dispatch" but records no result. Steps 2 and 3 concern
+two of them, so their effect is unverified. Put it under `## Open` with what to observe: the executor edits an
+existing file, the investigator lists the context7 tools, the analyzer does or does not get `AskUserQuestion`.
 
-- `tests/test_partials.py:220` says "adr-guardian and friends run as plain subagents without
-  SendMessage"; step 1 gave them `SendMessage`.
-- The plan says "the 24 agents" and "all 24 agents"; the directory has 25. 24 have a list, and
-  `sentry-triage` has none.
+### SUGGESTION 2: stale comment (open from round 1)
 
-### Live observation: a listed tool can still be missing
+`tests/test_partials.py:220` says "adr-guardian and friends run as plain subagents without SendMessage"; step 1 gave
+them `SendMessage`.
 
-`agents/tdd-validator.md:5` lists `TaskUpdate`, but this run did not have it, so task #3 could not be
-marked complete. The cause is not established here. A static test cannot catch this, so the live check
-should compare each teammate's actual tools with its list, and the lead should not wait on task status
-from a teammate without `TaskUpdate`.
-
-## Plan edits
+## Auto-fixes applied
 
 None. The REPORT FILE instruction limits writing to this file, so the proposed text is above.
 
 ## Summary
 
 - CRITICAL: 0
-- IMPORTANT: 2
+- IMPORTANT: 3
 - SUGGESTION: 2
-- Verdict: APPROVED
+- Verdict: APPROVED. The plan has a strategy, test types and a test-first sequence, which is what this check
+  requires. It does not say that every breaking change is tested: IMPORTANT 2 is the remaining gap for the lead's
+  synthesis rule on untested breaking changes.
 
-## Tools available
+## Tools available in this run
 
-Callable: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `SendMessage`.
+Given: `Read`, `Edit`, `Write`, `SendMessage`, `Glob`, `Grep`. This equals the `tools` list in
+`agents/tdd-validator.md:5`.
 
-Told to use but not available: `TaskUpdate`.
+Told to use but not available: none by the agent's own instructions or the task prompt. The general session
+instructions also mention `Skill`, `ToolSearch`, `ListAgents`, Bash and some MCP tools (`codeanalysis`, `workbench`),
+none of which I have. There is no `TaskUpdate`, and nothing in the agent prompt asks for it any more.

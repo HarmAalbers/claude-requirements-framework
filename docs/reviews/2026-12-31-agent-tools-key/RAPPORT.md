@@ -1,3 +1,186 @@
+# Architecture Review — Team Assessment, round 2 (2027-01-01)
+
+Reviewed 2027-01-01 (08:38 UTC), detached HEAD at `3f00e8d` (bookmark `fix/lead-closes-teammate-tasks`).
+Round 1 (2026-12-31) follows below, unchanged.
+
+## Plan
+
+`.claude/plans/2026-12-31-agent-tools-key.md`: the agents' tool lists move from `allowed-tools` to `tools`,
+the key Claude Code reads, after correcting the lists that enforcement would break. Six steps, all
+committed: steps 1 to 4 are merged (7.4.8 to 7.4.11); steps 5 and 6 (7.4.12, 7.4.13) are local and move
+the closing of a teammate's task to the lead.
+
+## How this round ran
+
+- **Build**: the session loaded the installed plugin 7.4.11, not the dev build. The agents therefore ran
+  the 7.4.11 prompts (three still said "Mark your task complete via TaskUpdate"), and the lead followed the
+  7.4.11 command, with the teammate prompts taken from the working copy. This round is a review of the
+  plan and the code, and a live check of 7.4.11 only. Steps 5 and 6 have no live check yet.
+- **Lead tools**: the lead had no `TeamCreate`, `TaskCreate`, `TaskUpdate`, `TaskList` or `TeamDelete`.
+  Steps 3, 5 and 8 of the command could not be followed as written. The teammates were spawned as named
+  background agents into the session's implicit team, and a review counted as done when its report
+  message arrived.
+
+## Team
+
+| Teammate | Status | Counts (C / I / S) | Own verdict |
+|---|---|---|---|
+| adr-guardian | done | 0 / 2 / 2 | ISSUES FOUND, not blocked |
+| backward-compatibility-checker | done | 0 / 3 / 2 | ISSUES FOUND |
+| tdd-validator | done | 0 / 3 / 2 | APPROVED |
+| solid-reviewer | done | 0 / 2 / 2 | APPROVED |
+| refactor-advisor | done; plan section added | 0 / 2 / 2 | REFACTORING RECOMMENDED |
+| commit-planner | done; commit plan appended to the plan | n/a | order of the six steps sound |
+| codex-arch-reviewer | done on the third Codex run (two were killed, exit 137, cause unknown) | 1 / 4 / 2 | ISSUES FOUND |
+| sentry-triage | skipped (no `sentry:` block in the requirements config) | | |
+
+Models: sonnet for commit-planner and codex-arch-reviewer, opus for the others.
+
+## Live check: tools each teammate had (installed 7.4.11)
+
+| Teammate | Reported tools | Listed in 7.4.11 but missing | Sent message | Wrote report |
+|---|---|---|---|---|
+| adr-guardian | Read, Edit, Write, Glob, Grep, SendMessage | TaskUpdate | yes | yes |
+| compat-checker | Bash, Read, Write, SendMessage | TaskUpdate, Glob, Grep | yes | yes |
+| tdd-validator | Read, Edit, Write, Glob, Grep, SendMessage | TaskUpdate | yes | yes |
+| solid-reviewer | Read, Edit, Write, Glob, Grep, SendMessage | TaskUpdate | yes | yes |
+| refactor-advisor | Read, Edit, Write, Glob, Grep, SendMessage | TaskUpdate | yes | yes |
+| commit-planner | Read, Edit, Glob, Grep, SendMessage | TaskUpdate | yes | n/a (plan) |
+| codex-arch-reviewer | Bash, Read, Write, SendMessage | TaskUpdate, Glob, Grep | yes | yes |
+
+- The lists are enforced: no teammate had a tool outside its list.
+- `TaskUpdate` reached nobody, as in round 1. This confirms step 6.
+- New: the two agents with `Bash` did not get `Glob` and `Grep`, although listed; the five without `Bash`
+  did. In round 1 `compat-checker` reported having both. The cause is not established. Nothing was
+  blocked, since both used `grep` through `Bash`.
+- Both plan edits (refactor-advisor, commit-planner) were accepted this time.
+
+## ADR Compliance
+
+No ADR prohibition is violated (adr-guardian). Two gaps:
+
+- **ADR-012 and ADR-007** (IMPORTANT, see Cross-Validated 1): the team commands and ADR-012 assume
+  `TeamCreate` and a shared task list. ADR-012 asks for a fallback when `TeamCreate` fails; only
+  `/pre-commit` has one, and ADR-012 item 8 says there is none since v4.0.0, so the ADR contradicts
+  itself. ADR-012 needs an amendment before the commands change again.
+- **ADR-009** (SUGGESTION): the change to `tools` has no dated "Amended" line, and its `adr-guardian`
+  example lacks `Write` and `SendMessage`.
+
+## Breaking Changes
+
+No API, data or config migration. The compatibility surface is the agent frontmatter (24 lists go from
+ignored to enforced) and the contract between the team commands and the Claude Code session.
+
+- **IMPORTANT**: the team commands require lead tools the session lacks (Cross-Validated 1).
+- **IMPORTANT**: the context7 prefix carries the plugin name. Agent, command and skill now name only
+  `mcp__plugin_context7_context7__*`. With the `context7-plugin` plugin instead, `refactor-investigator`
+  gets no context7 tools, and the command and skill no longer pre-approve them. Not run on such an install.
+- **IMPORTANT**: this run is not a live check of steps 5 and 6; the three `refactor-*` agents have never
+  been dispatched under enforcement.
+- **SUGGESTION**: the changelog does not say that agent tool lists are now enforced.
+- **SUGGESTION**: `refactor-advisor.md:139` asks about the git log; the agent has no shell.
+
+Checks run by compat-checker: `hooks/test_requirements.py` 1736/1741 (the 5 known local-only failures),
+`tests/test_partials.py` 87/87, `render_prompts.py --check` fresh, `ruff check .` clean.
+
+## Testability
+
+tdd-validator approves the strategy (test-first, tests wired into `main()` and CI), with three gaps:
+
+- **IMPORTANT**: the step 5 test missed `sentry-triage.md.j2:48` (resolved, see below).
+- **IMPORTANT**: steps 1 to 3 have no regression test. Nothing fails when a teammate's list loses
+  `SendMessage`, when `refactor-executor` loses `Read`, or when the old context7 prefix returns. Proposed:
+  `test_agents_list_the_tools_their_role_needs` and `test_context7_tools_are_named_as_registered`.
+- **IMPORTANT**: the open point has no test plan, and the step 5 test pins the sentence in question
+  (`mark its task complete yourself with TaskUpdate`), so any fix starts with that test.
+
+## SOLID Principles
+
+No egregious violation; prompt and frontmatter edits only.
+
+- **ISP, IMPORTANT**: one prompt asked for an action its tool list does not offer (`sentry-triage:48`, resolved).
+- **DIP, IMPORTANT**: "the review is finished" is defined as task-list state, a harness detail the lead
+  may lack. What the commands need is the report message or file, which exist without a task list.
+- **SUGGESTION**: two test comments are out of date (`hooks/test_requirements.py`, the docstring saying the
+  lead "has the tool"; `tests/test_partials.py:220`).
+
+## Preparatory Refactoring
+
+- **IMPORTANT, Normalize Before Expanding**: the wait step is written out in three commands (Shotgun
+  Surgery: one decision, three templates, three renderings, one test). Move it to
+  `partials/review_team_wait.j2` before the open point is fixed. Added to the plan as
+  `## Preparatory Refactoring`.
+- **SUGGESTION**: settle the missing-`TeamCreate` path in the same fix, one rule for all three commands.
+- **SUGGESTION**: one frontmatter reader for the prompt tests, requiring a non-empty `tools` list.
+
+## Codex Architecture Analysis
+
+- **CRITICAL**: review orchestration depends on lead tools that may not exist (Cross-Validated 1).
+- **IMPORTANT**: `sentry-triage` skip path (resolved).
+- **IMPORTANT, unique, verified by the lead**: `skills/refactor-orchestration/orchestrator-prompt-template.md:165`
+  tells the executor "DO NOT read any files or grep the codebase", while step 3 gave it `Read` because
+  `Edit` refuses an unread file. An obedient executor has its `Edit` refused.
+- **IMPORTANT, unique, verified by the lead**: `partials/review_report_file.j2` says "Write only that
+  file", while `/arch-review` asks `refactor-advisor` and `commit-planner` to Edit the plan. Fix proposed
+  by Codex: in team reviews the lead is the only plan writer.
+- **IMPORTANT, carried over, harness behaviour not verified**: `refactor-analyzer` needs
+  `AskUserQuestion`, which a subagent may not get.
+- **SUGGESTION**: one source for the wait rule; assert non-empty lists and per-role tools.
+
+## Known Production Issues (Sentry)
+
+Skipped: the project has no `sentry:` block.
+
+## Cross-Validated Findings
+
+1. **The team commands depend on lead tools that may be absent: CRITICAL.** Raised by all seven
+   teammates and seen by the lead in this run. Codex flags the dependency and solid-reviewer flags DIP in
+   the same lines (`arch-review.md.j2:83,163-169,233` and the same steps of the other two commands), which
+   is the command's rule for escalation. adr-guardian and compat-checker add that ADR-012 needs amending
+   and that only `/pre-commit` has a fallback. Step 5 added to it by telling the lead to use `TaskUpdate`.
+   In practice the review still completes, because reports arrive through `SendMessage`.
+2. **Breaking change only partly tested: CRITICAL gap** by the command's rule (compat-checker names a
+   breaking change, tdd-validator finds no test for it): enforcement of the lists is tested for the key
+   and for `TaskUpdate`, not for the tools each role needs (steps 1 to 3), and the context7 prefix is
+   untested and install-dependent.
+3. **`sentry-triage.md.j2:48` still told the agent to mark its task complete: resolved during the
+   review.** Raised by five teammates. The test now applies its `told_to_close` pattern to agent prompts
+   (red on exactly the two `sentry-triage` files), the clause is gone, and the change is folded into step
+   5 (`19048d5`). Suite after it, on step 6: 1786/1791 with the 5 known local-only failures, renders
+   fresh, ruff clean.
+4. **One source for the wait step**: refactor-advisor, solid-reviewer, commit-planner and Codex agree.
+   commit-planner sequences it before the rewrite of step 5.
+5. **Not a live check of steps 5 and 6**: compat-checker, refactor-advisor and Codex each concluded this
+   from their own prompts; the lead confirms (installed 7.4.11).
+6. **Resolved since round 1**, confirmed by reading: `refactor-executor` has `Read`; the context7 names
+   agree in agent, command and skill; ADR-009 names `tools`; the key test requires `tools`; `TaskUpdate`
+   is out of every agent list and prompt.
+
+## Verdict
+
+**BLOCKED**
+
+Two cross-validated CRITICAL points remain (1 and 2 above). Neither calls for reverting a step: steps 1
+to 6 are sound as far as they go. The validate gate `plan_validated` stays closed.
+
+## Recommendations
+
+1. Decide how a review team works without `TeamCreate` and a shared task list, and amend ADR-012 in its
+   own commit. Recommended by four reviewers: the lead tracks the teammates it spawned, a review is done
+   when its report message or file arrives, and task tools are used only where they exist.
+2. Then follow the commit plan in the plan file: P (wait step in one partial), rewrite of step 5 (test
+   first, it pins the old sentence), step 6 rebased, 7 (create and cleanup steps without `TeamCreate`).
+3. Add the two tests for steps 1 to 3, and decide on the context7 prefix: list both, or document
+   `context7` as the required plugin.
+4. Correct `orchestrator-prompt-template.md:165`, and settle who writes the plan in a team review
+   (`review_report_file.j2` against the plan edits).
+5. Small: ADR-009 "Amended" line and example, the changelog line, the two stale test comments,
+   `refactor-advisor.md:139`.
+6. Run `/arch-review` once in a session started with `--plugin-dir` on this repo, confirm the version
+   first, and dispatch the three `refactor-*` agents once each.
+
+---
+
 # Architecture Review — Team Assessment
 
 Reviewed 2026-12-31 (13:22 UTC), detached HEAD at `59b4753`. Because HEAD is detached there is no branch
