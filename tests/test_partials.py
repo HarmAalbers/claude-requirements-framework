@@ -260,9 +260,11 @@ def test_review_output_dir_needs_no_caller_vars(r: TestRunner) -> None:
 
 
 # Commands that run a review and end in a report.
-REVIEW_COMMANDS = ["arch-review", "codex-review", "deep-review", "pre-commit", "v3-review"]
-# v3-review's workers run in Python (review_cli), not as prompted agents.
-AGENT_DISPATCHING_REVIEW_COMMANDS = [c for c in REVIEW_COMMANDS if c != "v3-review"]
+REVIEW_COMMANDS = ["arch-review", "codex-review", "deep-review", "pre-commit", "prove-review",
+                   "v3-review"]
+# The workers of these run in Python, not as prompted agents.
+ENGINE_REVIEW_COMMANDS = {"prove-review", "v3-review"}
+AGENT_DISPATCHING_REVIEW_COMMANDS = [c for c in REVIEW_COMMANDS if c not in ENGINE_REVIEW_COMMANDS]
 COMMANDS_DIR = REPO_ROOT / "plugins" / "requirements-framework" / "commands"
 
 

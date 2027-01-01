@@ -10265,6 +10265,8 @@ def test_process_skill_auto_satisfy_mappings(runner: TestRunner):
                mappings.get('requirements-framework:deep-review') == 'pr_reviewed')
     runner.test("v3-review maps to pr_reviewed",
                mappings.get('requirements-framework:v3-review') == 'pr_reviewed')
+    runner.test("prove-review maps to pr_reviewed",
+               mappings.get('requirements-framework:prove-review') == 'pr_reviewed')
 
     # Test: Deprecated /plan-review mapping removed in plugin v4.0.0
     runner.test("plan-review mapping removed in 4.0.0",

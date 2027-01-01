@@ -15,7 +15,7 @@ each step.
 **What's inside (verified on disk):**
 
 - **25 agents** — reviewers, auditors, and refactor workers invoked by commands or Agent Teams.
-- **15 commands** — orchestrators for each workflow phase plus `req` management.
+- **16 commands** — orchestrators for each workflow phase plus `req` management.
 - **21 skills** — natural-language capabilities: the workflow phase skills, framework help, and session learning.
 
 ### Runtime model (self-contained)
@@ -105,6 +105,7 @@ the current phase and dispatches to the matching skill or command.
 | Command | Description |
 |---------|-------------|
 | `/codex-review` | AI-powered code review using the OpenAI Codex CLI (conditional side-quest in Validate/Review). |
+| `/prove-review` | Finds bugs and proves each one with a test that fails on the change and passes on a fix; unproven ones are listed apart (satisfies `pr_reviewed`, ADR-026). |
 | `/v3-review` | SDK fan-out code review (V3) — structured-output review workers + aggregator, rendered as an ADR-013 report. Additive opt-in alternative to `/deep-review` (ADR-018). |
 | `/commit-checks` | Auto-fix code quality issues — comment cleanup and import organization. |
 | `/refactor-orchestrate` | Multi-layer top-down refactor workflow; produces a validated plan and an orchestrator prompt that runs in a fresh session, dispatching Haiku executor chunks and escalating contradictions to a Sonnet investigator. |

@@ -1,0 +1,70 @@
+"""Show a review result, as Markdown for people and JSON for scoring."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from .models import Finding, ReviewResult, Status
+
+_SECTIONS = (
+    (Status.PROVEN, "Proven bugs", "Each has a test that fails on this code and passes with the fix."),
+    (Status.UNPROVEN, "Likely bugs, not proven", "Judged real, but without a working test."),
+    (Status.NOTE, "Notes", "Problems no test can show."),
+)
+
+
+def to_json(result: ReviewResult) -> str:
+    return json.dumps(asdict(result), indent=2)
+
+
+def _proof_dir(number: int) -> str:
+    return f"proofs/{number}"
+
+
+def _render(number: int, finding: Finding) -> str:
+    lines = [f"### {number}. {finding.title}", f"`{finding.file}:{finding.line}`", "", finding.body]
+    if finding.status is Status.UNPROVEN and finding.reason:
+        lines += ["", f"Why it is listed: {finding.reason}"]
+    if finding.proof:
+        when = " It passed before this change." if finding.regression else ""
+        lines += ["", f"Test and fix: `{_proof_dir(number)}/`.{when}", "",
+                  f"```bash\n{finding.proof.command}\n```", "",
+                  f"```diff\n{finding.proof.fix_patch.rstrip()}\n```"]
+    return "\n".join(lines)
+
+
+def to_markdown(result: ReviewResult) -> str:
+    counts = ", ".join(f"{sum(f.status is s for f in result.findings)} {s.value}"
+                       for s, _, _ in _SECTIONS)
+    parts = ["# Prove Review", f"`{result.base_sha[:10]}..{result.head_sha[:10]}`: {counts}"]
+    numbered = list(enumerate(result.findings, 1))
+    for status, title, explanation in _SECTIONS:
+        chosen = [_render(n, f) for n, f in numbered if f.status is status]
+        if chosen:
+            parts += [f"## {title}", explanation, *chosen]
+    if not result.findings:
+        parts.append("No bugs found.")
+    if result.rejected:
+        parts += ["## Checked and rejected",
+                  "\n".join(f"- `{f.file}:{f.line}` {f.title}" for f in result.rejected)]
+    if result.errors:
+        parts += ["## Problems during the review", "\n".join(f"- {e}" for e in result.errors)]
+    parts.append(f"Cost ${result.cost_usd:.2f} at list price, {result.seconds / 60:.1f} minutes.")
+    return "\n\n".join(parts) + "\n"
+
+
+def write(result: ReviewResult, out_dir: Path) -> None:
+    """Save the report, with each proof as files the user can copy into the project."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "RAPPORT.md").write_text(to_markdown(result))
+    (out_dir / "result.json").write_text(to_json(result))
+    for number, finding in enumerate(result.findings, 1):
+        if finding.proof:
+            folder = out_dir / _proof_dir(number)
+            for name, content in {**finding.proof.test_files,
+                                  "fix.patch": finding.proof.fix_patch}.items():
+                target = folder / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content)
