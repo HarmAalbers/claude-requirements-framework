@@ -22,8 +22,11 @@ All steps are committed. Each bumps `plugins/requirements-framework/.claude-plug
 | 2 | `51dd08f` | 7.4.9 | The context7 tools are named as the plugin registers them (`mcp__plugin_context7_context7__*`), in `refactor-investigator`, the `refactor-orchestrate` command and the `refactor-orchestration` skill |
 | 3 | `ec2906b` | 7.4.10 | `refactor-executor` gains `Read`: `Edit` refuses a file that was not read |
 | 4 | `9b379f9` | 7.4.11 | The rename itself, in all 24 agents with a list; ADR-009 names `tools`; the test requires a `tools` key on every agent except `sentry-triage` |
-| 5 | `19048d5` | 7.4.12 | The lead closes a teammate's task: `/arch-review`, `/deep-review` and `/pre-commit` no longer tell a teammate to mark its task complete, and their wait step tells the lead to do it when the report message arrives. Four agent prompts drop the same instruction, `sentry-triage` on both its paths; the test checks agent prompts for it too |
-| 6 | `3f00e8d` | 7.4.13 | `TaskUpdate` leaves the `tools` list of 19 agents |
+| A | `9b18426` | none | ADR-012 amended (2027-01-01): a review team works without `TeamCreate` and a task list; the report is the completion signal |
+| P | `f41820b` | 7.4.12 | The wait step of `/arch-review`, `/deep-review` and `/pre-commit` comes from `partials/review_team_wait.j2` |
+| 5 | `6624597` | 7.4.13 | The lead tracks teammates by their report: no command tells a teammate to mark its task complete; the lead waits on reports and closes a task only where a task list exists |
+| 6 | `27a2094` | 7.4.14 | `TaskUpdate` leaves the `tools` list of 19 agents |
+| 7 | `dfbc2ac` | 7.4.15 | The create step says what to do without `TeamCreate` (`partials/review_team_without_tools.j2`); cleanup deletes a team only if one was created |
 
 ### Why steps 5 and 6
 
@@ -40,14 +43,25 @@ lead does it.
   `update-plugin-versions.sh` and the CI auto-bump; a separate decision.
 - `refactor-analyzer` lists `AskUserQuestion`, which a subagent may not get (pre-existing, not verified).
 
+## Decided (2027-01-01): option A
+
+Harm chose option A for the lead without `TeamCreate`, `TaskCreate`, `TaskUpdate`, `TaskList` and
+`TeamDelete`: completion by report, the wait rule in one partial, team and task tools used only
+where they exist, ADR-012 amended, all in this branch (steps A, P, 5, 6, 7 above).
+
+Deciding sources: ADR-007 (a command's steps are executed as written, so a step naming a tool the
+lead lacks cannot stay); ADR-012:58 and note 8 (a `TeamCreate` failure is handled gracefully; its
+contradiction on the fallback is resolved by the amendment); the repo's fail-open principle; the
+refactoring guideline and refactor-advisor (the partial first, then the change).
+
+`/pre-commit`: a missing `TeamCreate` takes the implicit team, as the other two commands do; its
+subagent fallback stays for a `TeamCreate` call that exists and fails, and for a single review agent.
+
+Still to do before the gate can open: a re-review (`/arch-review`), which needs a session started
+with `--plugin-dir` on this repo to exercise the new text.
+
 ## Open
 
-- In the session of the second review (2027-01-01) the lead has no `TeamCreate`, `TaskCreate`,
-  `TaskUpdate` or `TaskList` either: there is one implicit team and no shared task list. Step 5's
-  instruction to the lead ("mark its task complete yourself with TaskUpdate") then names a tool
-  the lead does not have, and so do Step 3 and the wait step of the three commands. The second
-  review (`RAPPORT.md`, round 2) blocks on this: all seven reviewers raise it, Codex as CRITICAL.
-  ADR-012 describes the team model the commands assume and needs an amendment first.
 - Steps 1 to 3 have no regression test: nothing fails when a teammate's list loses `SendMessage`,
   `refactor-executor` loses `Read`, or the old context7 prefix returns.
 - The context7 prefix carries the plugin's name. An install with `context7-plugin` instead of
@@ -177,6 +191,9 @@ Then `render_prompts.py --check`, and one live `/arch-review` with the dev build
 ## Verdict
 
 BLOCKED
+
+The blocking point 1 below is answered by steps A, P, 5 and 7 (see "Decided"); the verdict stays
+BLOCKED until a re-review says otherwise.
 
 Second review, 2027-01-01T08:38:30Z, detached HEAD at `3f00e8d` (bookmark
 `fix/lead-closes-teammate-tasks`). Report: `docs/reviews/2026-12-31-agent-tools-key/RAPPORT.md`.
