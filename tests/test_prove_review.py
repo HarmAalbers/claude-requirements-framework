@@ -463,6 +463,14 @@ def test_cli(r):
         r.test("cli succeeds and writes json", rc == 0 and
                json.loads((Path(tmp) / "o.json").read_text())["findings"] == [])
         r.test("and the report", (out / "RAPPORT.md").exists())
+        outage = FakeModel({"find": {"findings": [raw(finding())]}, "merge": {"groups": []}})
+        def limited(_request):
+            raise claude_cli.ModelError("You've hit your 5-hour limit")
+        outage.answers.update(prove=limited, judge=limited)
+        rc = cli.main(["--repo", str(repo), "HEAD~1..HEAD", "--out-dir", str(out)], model=outage)
+        text = (out / "RAPPORT.md").read_text()
+        r.test("a review cut off by an outage exits 3 and says so first",
+               rc == 3 and text.index("incomplete") < text.index("half divides"), text[:300])
         r.test("nothing to review is not an error",
                cli.main(["--repo", str(repo), "HEAD..HEAD"], model=model) == 0)
         r.test("a bad ref exits 2", cli.main(["--repo", str(repo), "nope"], model=model) == 2)

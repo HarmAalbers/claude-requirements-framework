@@ -56,7 +56,8 @@ ${CLAUDE_PLUGIN_ROOT}/scripts/prove-review "$ARGUMENTS" --out-dir "<REVIEW_DIR>"
 
 For a re-review, first move the existing `RAPPORT.md` content below the new output instead of overwriting it.
 
-- On a non-zero exit, show the error and **STOP**. Do not review the change yourself instead.
+- On exit 3 the review is incomplete: relay the report, say so first, and offer to run it again.
+- On any other non-zero exit, show the error and **STOP**. Do not review the change yourself instead.
 - Otherwise relay the printed report as it is. Do not add, drop or reword findings.
 - Then name the folder with the tests and fixes (`<REVIEW_DIR>/proofs/`) and offer to add the tests to the
   project and apply the fixes. Change nothing before the user agrees.

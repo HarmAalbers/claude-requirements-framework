@@ -58,6 +58,11 @@ class ReviewResult:
     cost_usd: float = 0.0
     seconds: float = 0.0
 
+    @property
+    def incomplete(self) -> bool:
+        """Some step failed, such as at a usage limit, so bugs may be missing or unchecked."""
+        return bool(self.errors)
+
 
 @dataclass(frozen=True)
 class ModelRequest:

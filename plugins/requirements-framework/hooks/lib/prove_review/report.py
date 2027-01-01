@@ -47,6 +47,9 @@ def to_markdown(result: ReviewResult) -> str:
     counts = ", ".join(f"{sum(f.status is s for f in result.findings)} {s.value}"
                        for s, _, _ in _SECTIONS)
     parts = ["# Prove Review", f"`{result.base_sha[:10]}..{result.head_sha[:10]}`: {counts}"]
+    if result.incomplete:
+        parts.append("**This review is incomplete.** Some steps failed (see the end), so bugs may "
+                     "be missing and some findings below were not checked.")
     numbered = list(enumerate(result.findings, 1))
     for status, title, explanation in _SECTIONS:
         chosen = [_render(n, f) for n, f in numbered if f.status is status]

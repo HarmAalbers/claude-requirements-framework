@@ -54,4 +54,4 @@ def main(argv: list[str] | None = None, model: Model | None = None) -> int:
     if args.json:
         args.json.write_text(report.to_json(result))
     print(report.to_markdown(result).encode(errors="replace").decode())
-    return 0
+    return 3 if result.incomplete else 0
