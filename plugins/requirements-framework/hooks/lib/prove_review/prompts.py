@@ -20,6 +20,11 @@ LENSES = {
     "removed": "Compare old and new behaviour. For each removed or rewritten line, ask what it "
                "guaranteed and whether that still holds. Look for lost checks, changed defaults, "
                "paths the change forgot to update, and siblings that needed the same edit.",
+    "precedent": "For each new or rewritten piece of code, open the existing code in this "
+                 "repository that does the nearest job: a sibling command, handler, endpoint, "
+                 "class or helper. Compare step by step which calls, flags, checks, clean-up, "
+                 "error handling, output handling and path building the new one leaves out or "
+                 "does differently, and work out what each difference breaks.",
 }
 
 FIND_SYSTEM = (

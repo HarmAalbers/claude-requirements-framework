@@ -12,7 +12,8 @@ bugs is the easier half: separating real ones from plausible ones is where revie
 
 `/prove-review` settles each reported bug by experiment instead of by vote:
 
-1. **Find.** Five read-only reviewers read the diff from different angles.
+1. **Find.** Six read-only reviewers read the diff from different angles. On development cases three of five
+   hard bugs were seen by one reviewer only, so agreement between them is not used as evidence.
 2. **Merge.** Reports of one defect become one finding.
 3. **Prove.** An agent writes a test and a minimal fix in a throwaway checkout.
 4. **Check.** The engine resets the checkout and runs the test itself: it must fail on the change, twice,

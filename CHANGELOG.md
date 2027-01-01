@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **`/prove-review`** (ADR-026): five reviewers read a change from different angles, and every
+- **`/prove-review`** (ADR-026): six reviewers read a change from different angles, and every
   bug they report must be proven by a test that the engine itself sees fail on the change and
   pass on a fix. Unproven bugs and untestable problems are listed apart.
 

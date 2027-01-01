@@ -9,7 +9,7 @@ allowed-tools: ["Bash", "Read"]
 
 # `/prove-review` — Bugs With Proof
 
-Five reviewers read the change from different angles. For each bug they report, a separate agent writes
+Six reviewers read the change from different angles. For each bug they report, a separate agent writes
 a test and a fix in a throwaway checkout; the script then reruns both itself, and a judge checks that the
 test asserts what the project intends. Your working tree is not touched. See ADR-026.
 

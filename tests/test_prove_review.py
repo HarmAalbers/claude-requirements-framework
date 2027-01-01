@@ -22,6 +22,7 @@ from prove_review.models import (  # noqa: E402
     Finding, ModelReply, ProofAttempt, ReviewResult, Status,
 )
 from prove_review.pipeline import ReviewPipeline  # noqa: E402
+from prove_review.prompts import LENSES  # noqa: E402
 
 BAD = "def half(n):\n    return n // 3\n"
 GOOD = "def half(n):\n    return n // 2\n"
@@ -330,7 +331,7 @@ def test_pipeline(r):
     judge_yes = {"real": True, "reason": "contract says half"}
     with tempfile.TemporaryDirectory() as tmp:
         repo = make_repo(tmp)
-        answers = {"find": {"findings": [raw(finding())]}, "merge": {"groups": [[0, 1, 2, 3, 4]]},
+        answers = {"find": {"findings": [raw(finding())]}, "merge": {"groups": [list(range(len(LENSES)))]},
                    "prove": attempt_writer(), "judge": judge_yes}
         res, model = run_pipeline(repo, answers)
         r.test("a proven bug is reported as proven",
@@ -388,7 +389,7 @@ def test_pipeline_failures(r):
             r.test("all finders failing is an error, never 'no bugs'", False)
         except claude_cli.ModelError:
             r.test("all finders failing is an error, never 'no bugs'", True)
-        res, _ = run_pipeline(repo, {**answers, "merge": {"groups": [[0, 1, 2, 3, 4]]},
+        res, _ = run_pipeline(repo, {**answers, "merge": {"groups": [list(range(len(LENSES)))]},
                                      "prove": attempt_writer(), "judge": broken})
         r.test("a failed judge keeps the proof, without calling the bug judged",
                [f.status for f in res.findings] == [Status.UNPROVEN] and res.findings[0].proof
