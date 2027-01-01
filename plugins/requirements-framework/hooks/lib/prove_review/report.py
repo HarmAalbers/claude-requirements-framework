@@ -7,7 +7,7 @@ import shutil
 from dataclasses import asdict
 from pathlib import Path
 
-from .models import Finding, ReviewResult, Status
+from .models import Finding, ProofAttempt, ReviewResult, Status
 from .workspace import encode
 
 _SECTIONS = (
@@ -25,6 +25,10 @@ def _proof_dir(number: int) -> str:
     return f"proofs/{number}"
 
 
+def _commands(proof: ProofAttempt) -> str:
+    return "\n".join(filter(None, (proof.setup, proof.command)))
+
+
 def _render(number: int, finding: Finding) -> str:
     lines = [f"### {number}. {finding.title}", f"`{finding.file}:{finding.line}`", "", finding.body]
     if finding.status is Status.UNPROVEN and finding.reason:
@@ -34,7 +38,7 @@ def _render(number: int, finding: Finding) -> str:
     if finding.proof:
         when = " It passed before this change." if finding.regression else ""
         lines += ["", f"Test and fix: `{_proof_dir(number)}/`.{when}", "",
-                  f"```bash\n{finding.proof.command}\n```", "",
+                  f"```bash\n{_commands(finding.proof)}\n```", "",
                   f"```diff\n{finding.proof.fix_patch.rstrip()}\n```"]
     return "\n".join(lines)
 

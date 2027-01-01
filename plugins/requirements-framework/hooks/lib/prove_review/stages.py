@@ -29,6 +29,7 @@ class ProofClaim:
     reason: str
     test_files: list[str]
     command: str
+    setup: str
 
 
 def split_diff(diff: str, limit: int) -> list[str]:
@@ -68,7 +69,7 @@ class Stages:
             system=prompts.PROVE_SYSTEM, schema=prompts.PROVE_SCHEMA, cwd=str(path),
             model=self._models.prove, tools=FULL, timeout_s=1800)).data
         return ProofClaim(data["verdict"], data["reason"], data["test_files"],
-                          data["test_command"])
+                          data["test_command"], data["setup_command"])
 
     def judge(self, finding: Finding, base_sha: str, path: Path) -> tuple[bool, str]:
         data = self._model.run(ModelRequest(

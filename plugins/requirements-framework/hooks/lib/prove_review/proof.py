@@ -18,7 +18,8 @@ def _output(done: processes.Completed) -> str:
     return f"{done.stdout[-2000:]}\n{done.stderr[-2000:]}".strip()
 
 
-def read_attempt(path: Path, test_files: list[str], command: str) -> ProofAttempt:
+def read_attempt(path: Path, test_files: list[str], command: str,
+                 setup: str = "") -> ProofAttempt:
     """Collect what a proof author left in its checkout: tests, and the rest as the fix."""
     tests = {}
     for name in test_files:
@@ -28,7 +29,7 @@ def read_attempt(path: Path, test_files: list[str], command: str) -> ProofAttemp
     workspace.git(path, "add", "--all", "--intent-to-add")  # so that new files show in the diff
     fix = workspace.git(path, "diff", "--no-color", "--no-ext-diff", "--binary", "HEAD", "--", ".",
                         *(f":(exclude,literal){name}" for name in tests))
-    return ProofAttempt(tests, command, fix)
+    return ProofAttempt(tests, command, fix, setup)
 
 
 class ProofChecker:

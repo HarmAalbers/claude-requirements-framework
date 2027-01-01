@@ -58,7 +58,7 @@ MERGE_SCHEMA = _object(groups={"type": "array",
                                "items": {"type": "array", "items": {"type": "integer"}}})
 PROVE_SCHEMA = _object(
     verdict={"type": "string", "enum": ["bug", "not_a_bug", "cannot_test"]}, reason=_TEXT,
-    test_files={"type": "array", "items": _TEXT}, test_command=_TEXT)
+    test_files={"type": "array", "items": _TEXT}, test_command=_TEXT, setup_command=_TEXT)
 JUDGE_SCHEMA = _object(reason=_TEXT, real={"type": "boolean"})
 
 
@@ -104,16 +104,21 @@ def prove(finding: Finding, base_sha: str) -> str:
 2. Write the smallest test that shows the defect, in the project's own test framework if it can
    run here, otherwise as a plain script that loads the real code. It must assert behaviour the
    project clearly intends, not your preference, and must not copy or mock the code under test.
+   Assert only the one wrong outcome in the report. The maintainers may fix it another way than
+   you would, and your test must pass on any correct fix: no extra cases, no exact messages, no
+   new helpers or names that only your fix has. Put it in a new file unless that cannot work.
 3. Run it: it must fail because of the defect, not because of setup.
 4. Make the smallest correct fix in the source and run it again: it must now pass.
 5. Leave test and fix in place. Someone else will rerun both from a clean checkout.
 
 Answer:
-- verdict "not_a_bug" if the code is right, the case cannot occur, or it predates the change.
+- verdict "not_a_bug" if the code is right, the case cannot occur, or the fault is in code the
+  change left alone. Lines it adds that fail at what they are there to do are its own fault.
 - verdict "cannot_test" if it is real but cannot be shown by a test here.
 - verdict "bug" only if you saw the test fail and then pass.
 - test_files: paths of the test files, relative to the checkout. test_command: one shell command,
   run from the checkout root, that runs only that test and exits non-zero when it fails.
+- setup_command: what to run first in a clean checkout to install what the test needs, or "".
 """
 
 
@@ -135,7 +140,8 @@ def judge(finding: Finding, base_sha: str) -> str:
 
 {evidence}
 
-It is real only if the change introduced it, it can happen in real use, and the project's
-maintainers would fix it. Intended behaviour, unreachable cases, matters of taste and defects
-that predate the change are not real.
+It is real only if the change is responsible for it, it can happen in real use, and the project's
+maintainers would fix it. The change is responsible if it makes something wrong, and also if lines
+it adds fail at what they are there to do, even where the old code got that case wrong too. Not
+real: intended behaviour, unreachable cases, matters of taste, and faults in code it left alone.
 """

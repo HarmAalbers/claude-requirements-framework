@@ -20,6 +20,7 @@ class ProofAttempt:
     test_files: dict[str, str]
     command: str
     fix_patch: str
+    setup: str = ""   # installs what the test needs, for someone starting from a clean checkout
 
 
 @dataclass(frozen=True)

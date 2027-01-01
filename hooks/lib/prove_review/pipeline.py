@@ -124,7 +124,7 @@ class ReviewPipeline:
             return replace(finding, status=Status.REJECTED, reason=claim.reason)
         if claim.verdict == "cannot_test":
             return replace(finding, proof_problem=f"no test possible here: {claim.reason}")
-        attempt = proof.read_attempt(path, claim.test_files, claim.command)
+        attempt = proof.read_attempt(path, claim.test_files, claim.command, claim.setup)
         check = proof.ProofChecker(path, target.head_sha, target.base_sha,
                                    self._test_timeout_s).check(attempt)
         if not check.valid:

@@ -96,7 +96,7 @@ def attempt_writer(test=TEST, command="python3 test_half.py", verdict="bug", fix
         if fix:
             (cwd / "calc.py").write_text(GOOD)
         return {"verdict": verdict, "reason": "checked", "test_files": ["test_half.py"],
-                "test_command": command}
+                "test_command": command, "setup_command": "pip install x"}
     return write
 
 
@@ -324,6 +324,8 @@ def test_pipeline(r):
                res.findings[0].proof.command == "python3 test_half.py"
                and "n // 2" in res.findings[0].proof.fix_patch
                and "test_half.py" not in res.findings[0].proof.fix_patch)
+        r.test("and how to install what the test needs",
+               res.findings[0].proof.setup == "pip install x")
         r.test("cost adds up", abs(res.cost_usd - 0.5 * len(model.calls)) < 1e-9)
         finders = [c for c in model.calls if c.label.startswith("find")]
         r.test("finders cannot run commands or write",
@@ -410,7 +412,7 @@ def test_claude_cli(r):
 
 def test_report(r):
     proven = finding(status=Status.PROVEN,
-                     proof=ProofAttempt({"t.py": TEST}, "python3 t.py", FIX))
+                     proof=ProofAttempt({"t.py": TEST}, "python3 t.py", FIX, "npm ci"))
     res = ReviewResult(base_sha="a" * 40, head_sha="b" * 40,
                        findings=[proven, finding(status=Status.NOTE, title="stale comment")],
                        rejected=[finding(title="nope", reason="intended")], cost_usd=1.5,
@@ -418,7 +420,8 @@ def test_report(r):
     text = report.to_markdown(res)
     r.test("proven comes before notes",
            text.index("half divides by three") < text.index("stale comment"))
-    r.test("the command to rerun is shown", "python3 t.py" in text)
+    r.test("the command to rerun is shown, after its setup",
+           text.index("npm ci") < text.index("python3 t.py"))
     r.test("cost and problems are shown", "$1.50" in text and "merge: down" in text)
     data = json.loads(report.to_json(res))
     r.test("json carries the proof", data["findings"][0]["proof"]["command"] == "python3 t.py")
