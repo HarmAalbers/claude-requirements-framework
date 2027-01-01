@@ -48,6 +48,7 @@ DEFAULT_SKILL_MAPPINGS: dict[str, str | list[str]] = {
     'requirements-framework:pre-commit': 'pre_commit_review',
     'requirements-framework:deep-review': 'pr_reviewed',
     'requirements-framework:v3-review': 'pr_reviewed',
+    'requirements-framework:prove-review': 'pr_reviewed',
     # Validate team: arch-review satisfies ONE gate (was 4).
     'requirements-framework:arch-review': 'plan_validated',
     # Process skills (auto-satisfy a requirement when the skill completes)

@@ -11,7 +11,7 @@ A hook-based system for enforcing a development workflow in Claude Code. It ship
 - **🎯 Four scopes**: `session`, `branch`, `permanent`, `single_use`
 - **⚡ `req` CLI**: One command to inspect and drive requirements (`req status`, `req satisfy`, `req enable`, …)
 - **📦 Config cascade**: global → project → local, with `local` winning
-- **🔌 Rich plugin**: 24 agents, 15 commands, 21 skills for review, planning, and orchestration
+- **🔌 Rich plugin**: 24 agents, 16 commands, 21 skills for review, planning, and orchestration
 - **🧪 Comprehensive test suite** run under `uv`
 
 ## Runtime Model: Self-Contained Plugin
@@ -294,7 +294,7 @@ Enabled by default. Checks session-scoped requirements, uses a `stop_hook_active
 
 ## Plugin Components
 
-The plugin bundles **24 agents, 15 commands, and 21 skills**.
+The plugin bundles **24 agents, 16 commands, and 21 skills**.
 
 > **Authoring note:** plugin agents/commands use a two-file pattern — `<name>.md.j2` (Jinja2 source you edit) and `<name>.md` (rendered output Claude Code dispatches). Run `uv run python scripts/render_prompts.py` after editing a `.md.j2`. See DEVELOPMENT.md.
 
@@ -306,6 +306,7 @@ The plugin bundles **24 agents, 15 commands, and 21 skills**.
 - `/requirements-framework:execute-plan` — execute a plan with checkpoints (Build phase)
 - `/requirements-framework:pre-commit [aspects]` — fast pre-commit review; satisfies the `pre_commit_review` build loop
 - `/requirements-framework:deep-review` — cross-validated team code review; satisfies `pr_reviewed` (Review phase)
+- `/requirements-framework:prove-review` — finds bugs and proves each with a failing test; satisfies `pr_reviewed`
 - `/requirements-framework:codex-review [focus]` — AI-powered review via OpenAI Codex (conditional side-quest)
 - `/requirements-framework:refactor-orchestrate` — multi-layer top-down refactor workflow
 - `/req` — workflow conductor: derives the current phase and dispatches to the matching skill/command

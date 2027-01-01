@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`/prove-review`** (ADR-026): six reviewers read a change from different angles, and every
+  bug they report must be proven by a test that the engine itself sees fail on the change and
+  pass on a fix. Unproven bugs and untestable problems are listed apart.
+
 ### Removed
 - **`git_hash` frontmatter field and `update-plugin-versions.sh`** (7.4.16): Claude Code
   warned about the unknown key for all 25 agents on every plugin load, nothing read the

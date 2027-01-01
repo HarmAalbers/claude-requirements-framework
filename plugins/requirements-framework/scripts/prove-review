@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Run the proving reviewer (hooks/lib/prove_review) from the installed plugin or this repo.
+# Usage: prove-review [branch | a..b | PR#] [--repo DIR] [--out-dir DIR] [--json FILE] [--max-usd N]
+set -euo pipefail
+
+lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hooks/lib" && pwd)"
+# Not through PYTHONPATH: the reviewed project's tests would inherit it.
+start='import sys; sys.path.insert(0, sys.argv.pop(1)); from prove_review.cli import main; sys.exit(main())'
+
+# Under uv PyYAML is present, which reading hooks.diff_scope.base from the config needs.
+if command -v uv >/dev/null 2>&1; then
+  export PROVE_REVIEW_PATH="$PATH"
+  exec uv run --quiet --no-project --with "PyYAML>=6.0" python3 -c "$start" "$lib_dir" "$@"
+fi
+exec python3 -c "$start" "$lib_dir" "$@"
