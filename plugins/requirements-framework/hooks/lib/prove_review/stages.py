@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import merging, prompts
-from .models import Finding, Model, ModelRequest, ProofAttempt
+from .models import Finding, Model, ModelRequest
 
 READ_ONLY = ("Read", "Grep", "Glob")
 READ_AND_GIT = (*READ_ONLY, "Bash")
@@ -51,7 +51,8 @@ class Stages:
             label=f"find:{lens}", prompt=prompts.find(lens, message, diff),
             system=prompts.FIND_SYSTEM, schema=prompts.FIND_SCHEMA, cwd=str(path),
             model=self._models.find, tools=READ_ONLY))
-        return [Finding(found_by=(lens,), **item) for item in reply.data["findings"]]
+        return [Finding(found_by=(lens,), **{k: item[k] for k in prompts.FINDING_FIELDS})
+                for item in reply.data["findings"]]
 
     def merge(self, findings: list[Finding], path: Path) -> list[Finding]:
         if len(findings) < 2:
@@ -69,11 +70,9 @@ class Stages:
         return ProofClaim(data["verdict"], data["reason"], data["test_files"],
                           data["test_command"])
 
-    def judge(self, finding: Finding, proof: ProofAttempt | None, output: str, regression: bool,
-              base_sha: str, path: Path) -> tuple[Finding, bool]:
+    def judge(self, finding: Finding, base_sha: str, path: Path) -> tuple[bool, str]:
         data = self._model.run(ModelRequest(
-            label=f"judge:{finding.title}",
-            prompt=prompts.judge(finding, proof, output, regression, base_sha),
+            label=f"judge:{finding.title}", prompt=prompts.judge(finding, base_sha),
             system=prompts.JUDGE_SYSTEM, schema=prompts.JUDGE_SCHEMA, cwd=str(path),
             model=self._models.judge, tools=READ_AND_GIT)).data
-        return replace(finding, reason=data["reason"]), data["real"]
+        return data["real"], data["reason"]

@@ -43,6 +43,8 @@ class Finding:
     reason: str = ""
     proof: ProofAttempt | None = None
     regression: bool = False
+    bad_output: str = ""      # what the test printed on the reviewed code
+    proof_problem: str = ""   # why the test that was tried proves nothing
 
 
 @dataclass

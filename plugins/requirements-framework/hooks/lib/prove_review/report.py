@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import asdict
 from pathlib import Path
 
 from .models import Finding, ReviewResult, Status
+from .workspace import encode
 
 _SECTIONS = (
     (Status.PROVEN, "Proven bugs", "Each has a test that fails on this code and passes with the fix."),
-    (Status.UNPROVEN, "Likely bugs, not proven", "Judged real, but without a working test."),
+    (Status.UNPROVEN, "Likely bugs, not proven", "Without a valid proof, or not judged."),
     (Status.NOTE, "Notes", "Problems no test can show."),
 )
 
@@ -27,6 +29,8 @@ def _render(number: int, finding: Finding) -> str:
     lines = [f"### {number}. {finding.title}", f"`{finding.file}:{finding.line}`", "", finding.body]
     if finding.status is Status.UNPROVEN and finding.reason:
         lines += ["", f"Why it is listed: {finding.reason}"]
+        if finding.proof_problem:
+            lines += ["", f"Why there is no proof: {finding.proof_problem}"]
     if finding.proof:
         when = " It passed before this change." if finding.regression else ""
         lines += ["", f"Test and fix: `{_proof_dir(number)}/`.{when}", "",
@@ -58,8 +62,9 @@ def to_markdown(result: ReviewResult) -> str:
 def write(result: ReviewResult, out_dir: Path) -> None:
     """Save the report, with each proof as files the user can copy into the project."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "RAPPORT.md").write_text(to_markdown(result))
+    (out_dir / "RAPPORT.md").write_text(to_markdown(result), errors="replace")
     (out_dir / "result.json").write_text(to_json(result))
+    shutil.rmtree(out_dir / "proofs", ignore_errors=True)  # a re-review reuses the folder
     for number, finding in enumerate(result.findings, 1):
         if finding.proof:
             folder = out_dir / _proof_dir(number)
@@ -67,4 +72,4 @@ def write(result: ReviewResult, out_dir: Path) -> None:
                                   "fix.patch": finding.proof.fix_patch}.items():
                 target = folder / name
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(content)
+                target.write_bytes(encode(content))

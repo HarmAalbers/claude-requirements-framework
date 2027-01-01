@@ -3,26 +3,19 @@
 from __future__ import annotations
 
 import os
-import re
-import signal
-import subprocess
+import tempfile
 from pathlib import Path
-from typing import Mapping
 
-from . import workspace
+from . import processes, workspace
 from .models import ProofAttempt, ProofCheck
-
-_SECRET = re.compile(r"TOKEN|SECRET|KEY|PASSW|CREDENTIAL|AUTH", re.IGNORECASE)
-_TIMED_OUT = -1
-
-
-def test_environment(env: Mapping[str, str]) -> dict[str, str]:
-    """The environment for reviewed code: everything except what looks like a secret."""
-    return {k: v for k, v in env.items() if not _SECRET.search(k)}
 
 
 def _is_inside(root: Path, relative: str) -> bool:
     return (root / relative).resolve().is_relative_to(root.resolve())
+
+
+def _output(done: processes.Completed) -> str:
+    return f"{done.stdout[-2000:]}\n{done.stderr[-2000:]}".strip()
 
 
 def read_attempt(path: Path, test_files: list[str], command: str) -> ProofAttempt:
@@ -31,7 +24,8 @@ def read_attempt(path: Path, test_files: list[str], command: str) -> ProofAttemp
     for name in test_files:
         source = path / name
         if _is_inside(path, name) and source.is_file():
-            tests[os.path.relpath(source, path)] = source.read_text(errors="replace")
+            tests[os.path.relpath(source, path)] = workspace.decode(source.read_bytes())
+    workspace.git(path, "add", "--all", "--intent-to-add")  # so that new files show in the diff
     fix = workspace.git(path, "diff", "--no-color", "--no-ext-diff", "--binary", "HEAD", "--", ".",
                         *(f":(exclude,literal){name}" for name in tests))
     return ProofAttempt(tests, command, fix)
@@ -52,43 +46,30 @@ class ProofChecker:
         try:
             return self._run_all(attempt)
         except (workspace.TargetError, OSError) as e:
-            return ProofCheck(False, detail=str(e)[:300])
+            return ProofCheck(False, detail=f"the proof could not be run: {e}"[:300])
 
     def _run_all(self, attempt: ProofAttempt) -> ProofCheck:
-        bad, output = self._run(attempt, self._head)
-        if bad in (0, _TIMED_OUT):
-            outcome = "passes" if bad == 0 else "hangs"
+        bad = self._run(attempt, self._head)
+        if bad.timed_out or bad.returncode == 0:
+            outcome = "hangs" if bad.timed_out else "passes"
             return ProofCheck(False, detail=f"the test {outcome} on the reviewed code")
-        fixed, fixed_output = self._run(attempt, self._head, attempt.fix_patch)
-        if fixed != 0:
-            return ProofCheck(False, detail=f"the test fails on the fix: {fixed_output[-300:]}")
-        again, _ = self._run(attempt, self._head)
-        if again == 0:
+        fixed = self._run(attempt, self._head, attempt.fix_patch)
+        if fixed.returncode != 0:
+            return ProofCheck(False, detail=f"the test fails on the fix: {_output(fixed)[-300:]}")
+        if self._run(attempt, self._head).returncode == 0:
             return ProofCheck(False, detail="the test is flaky")
-        old, _ = self._run(attempt, self._base)
-        return ProofCheck(True, regression=old == 0, bad_output=output)
+        old = self._run(attempt, self._base)
+        return ProofCheck(True, regression=old.returncode == 0, bad_output=_output(bad))
 
-    def _run(self, attempt: ProofAttempt, sha: str, patch: str = "") -> tuple[int, str]:
+    def _run(self, attempt: ProofAttempt, sha: str, patch: str = "") -> processes.Completed:
         workspace.reset(self._path, sha)
+        if patch:
+            workspace.git(self._path, "apply", "--whitespace=nowarn", "-", stdin=patch)
         for name, content in attempt.test_files.items():
             target = self._path / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content)
-        if patch:
-            subprocess.run(["git", "apply", "--whitespace=nowarn", "-"], cwd=self._path,
-                           input=patch, text=True, check=False, capture_output=True)
-        return self._execute(attempt.command)
-
-    def _execute(self, command: str) -> tuple[int, str]:
-        process = subprocess.Popen(
-            ["bash", "-c", command], cwd=self._path, env=test_environment(os.environ),
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, errors="replace", start_new_session=True,
-        )
-        try:
-            output, _ = process.communicate(timeout=self._timeout_s)
-            return process.returncode, output[-4000:]
-        except subprocess.TimeoutExpired:
-            os.killpg(process.pid, signal.SIGKILL)
-            process.communicate()
-            return _TIMED_OUT, "timed out"
+            target.write_bytes(workspace.encode(content))
+        with tempfile.TemporaryDirectory() as cache:
+            # A fresh bytecode cache per run: a stale one could hide the fix or the bug.
+            env = {**processes.user_environment(os.environ), "PYTHONPYCACHEPREFIX": cache}
+            return processes.run(["bash", "-c", attempt.command], self._path, env, self._timeout_s)

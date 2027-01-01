@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .models import Finding, ProofAttempt
+from .models import Finding
 
 LENSES = {
     "logic": "Trace every changed line by hand with concrete values. Look for inverted or "
@@ -49,9 +49,11 @@ def _object(**properties: dict) -> dict:
 
 
 _TEXT = {"type": "string"}
-FIND_SCHEMA = _object(findings={"type": "array", "items": _object(
+_FINDING = _object(
     file=_TEXT, line={"type": "integer"}, title=_TEXT, body=_TEXT,
-    kind={"type": "string", "enum": ["bug", "note"]}, confidence={"type": "number"})})
+    kind={"type": "string", "enum": ["bug", "note"]}, confidence={"type": "number"})
+FINDING_FIELDS = tuple(_FINDING["properties"])
+FIND_SCHEMA = _object(findings={"type": "array", "items": _FINDING})
 MERGE_SCHEMA = _object(groups={"type": "array",
                                "items": {"type": "array", "items": {"type": "integer"}}})
 PROVE_SCHEMA = _object(
@@ -115,16 +117,16 @@ Answer:
 """
 
 
-def judge(finding: Finding, proof: ProofAttempt | None, output: str, regression: bool,
-          base_sha: str) -> str:
+def judge(finding: Finding, base_sha: str) -> str:
+    proof = finding.proof
     evidence = "No working test was produced, so be strict: accept only what the code makes certain."
     if proof:
         tests = "\n\n".join(f"--- {name}\n{text}" for name, text in proof.test_files.items())
         history = ("It passes on the code before the change, so behaviour did change."
-                   if regression else "It does not pass on the code before the change either.")
+                   if finding.regression else "It does not pass on the code before the change either.")
         evidence = (f"This test fails on the code and passes with the fix below. {history} That "
                     "shows a difference, not that the test asserts the right thing. Decide that."
-                    f"\n\n{tests}\n\nFailure:\n{output}\n\nProposed fix:\n{proof.fix_patch[:8000]}")
+                    f"\n\n{tests}\n\nFailure:\n{finding.bad_output}\n\nProposed fix:\n{proof.fix_patch[:8000]}")
     return f"""A reviewer reported this defect:
 
 {describe(finding)}

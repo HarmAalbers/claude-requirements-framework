@@ -7,15 +7,17 @@ Run: uv run python tests/test_prove_review.py
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "hooks" / "lib"))
 
-from prove_review import claude_cli, cli, merging, proof, report, stages, workspace  # noqa: E402
+from prove_review import claude_cli, cli, merging, processes, proof, report, stages, workspace  # noqa: E402
 from prove_review.models import (  # noqa: E402
     Finding, ModelReply, ProofAttempt, ReviewResult, Status,
 )
@@ -127,14 +129,101 @@ def test_workspace(r):
             r.test("unknown ref raises", True)
 
 
-def test_dependency_links(r):
+def test_scope_forms(r):
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = make_repo(tmp)
+        git(repo, "checkout", "-q", "-b", "side", "HEAD~1")
+        (repo / "side.py").write_text("s = 1\n")
+        git(repo, "add", "."), git(repo, "commit", "-qm", "side")
+        three = workspace.resolve_target(repo, "main...side", default_base="main")
+        r.test("a...b starts at the merge base", "half" not in workspace.read_diff(three))
+        git(repo, "update-ref", "refs/pull/7/head", "side")
+        git(repo, "remote", "add", "origin", str(repo))
+        pr = workspace.resolve_target(repo, "#7", default_base="main")
+        r.test("#7 means pull request 7", pr.head_sha == git(repo, "rev-parse", "side"))
+
+
+def test_shallow_clone(r):
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = make_repo(tmp)
+        shallow = Path(tmp) / "shallow"
+        git(Path(tmp), "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow))
+        (shallow / "calc.py").write_text("x = 1\n")
+        target = workspace.resolve_target(shallow, "", default_base="HEAD")
+        with workspace.checkout(target.repo, target.head_sha) as path:
+            r.test("uncommitted work in a shallow clone can be checked out",
+                   (path / "calc.py").read_text() == "x = 1\n")
+
+
+def test_fix_patches(r):
+    """A fix must survive the trip from the author's checkout into a clean one."""
+    def patch_for(repo, edit):
+        head = git(repo, "rev-parse", "HEAD")
+        with workspace.checkout(repo, head) as path:
+            (path / "test_half.py").write_text(TEST)
+            edit(path)
+            attempt = proof.read_attempt(path, ["test_half.py"], "python3 test_half.py")
+            return attempt, proof.ProofChecker(path, head, head, timeout_s=30).check(attempt)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = make_repo(tmp)
+
+        def with_new_file(path):
+            (path / "helper.py").write_text("def half(n):\n    return n // 2\n")
+            (path / "calc.py").write_text("from helper import half  # noqa\n")
+        attempt, check = patch_for(repo, with_new_file)
+        r.test("a fix may add a file", "helper.py" in attempt.fix_patch and check.valid, str(check))
+
+        git(repo, "config", "diff.noprefix", "true")
+        os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="diff.noprefix",
+                          GIT_CONFIG_VALUE_0="true")
+        try:
+            _, check = patch_for(repo, lambda p: (p / "calc.py").write_text(GOOD))
+        finally:
+            for key in ("GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"):
+                del os.environ[key]
+        r.test("the user's diff settings do not break the patch", check.valid, str(check))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = make_repo(tmp, base="x = 1\n", head="x = 2\n")
+        (repo / "calc.py").write_bytes(BAD.replace("\n", "\r\n").encode())
+        git(repo, "commit", "-qam", "crlf")
+        _, check = patch_for(
+            repo, lambda p: (p / "calc.py").write_bytes(GOOD.replace("\n", "\r\n").encode()))
+        r.test("files with Windows line endings can be fixed", check.valid, str(check))
+
+
+def test_processes(r):
+    started = time.monotonic()
+    done = processes.run(["bash", "-c", "setsid sleep 20 & sleep 20"], Path("/tmp"), {}, 1)
+    r.test("a stuck command stops at its time limit, whatever it left behind",
+           done.timed_out and time.monotonic() - started < 5)
+    with tempfile.TemporaryDirectory() as tmp:
+        processes.run(["bash", "-c", "(sleep 1; touch late) & echo hi"], Path(tmp),
+                      {"PATH": os.environ["PATH"]}, 5)
+        time.sleep(1.5)
+        r.test("background work ends with its command", not (Path(tmp) / "late").exists())
+
+
+def test_dependencies(r):
     with tempfile.TemporaryDirectory() as tmp:
         repo = make_repo(tmp)
         (repo / "node_modules").mkdir()
         (repo / "node_modules" / "x.js").write_text("")
+        editable = repo / ".venv" / "lib" / "site-packages" / "app.pth"
+        editable.parent.mkdir(parents=True)
+        editable.write_text(f"{repo}/src\n")
         with workspace.checkout(repo, git(repo, "rev-parse", "HEAD")) as path:
             r.test("installed dependencies are available to the proof",
                    (path / "node_modules" / "x.js").exists())
+            (path / "node_modules" / "new.js").write_text("")
+            r.test("installing in the checkout leaves the user's packages alone",
+                   not (repo / "node_modules" / "new.js").exists())
+            link = (path / ".venv" / "lib" / "site-packages" / "app.pth").read_text()
+            r.test("an editable install points at the checkout, not at the user's files",
+                   link.strip() == str(path / "src"), link)
+            r.test("and the user's own install still points home",
+                   editable.read_text() == f"{repo}/src\n")
             r.test("but are not part of the fix diff", git(path, "status", "--porcelain") == "")
 
 
@@ -155,6 +244,9 @@ def test_merging(r):
     r.test("the most confident wording wins", merged[0].line == 2)
     r.test("all finders are credited", merged[0].found_by == ("logic", "contract"))
     r.test("a forgotten finding is kept", len(merging.apply_groups(items, [[0, 1]])) == 2)
+    note = finding(kind="note", confidence=0.99)
+    r.test("a bug stays a bug when merged with a note",
+           merging.apply_groups([finding(), note], [[0, 1]])[0].kind == "bug")
     r.test("bad indices are ignored", len(merging.apply_groups(items, [[0, 99], [1, 0]])) == 3)
 
 
@@ -185,15 +277,27 @@ def _proof_cases(r, path, head, base, good):
     escape = ProofAttempt({"../evil.py": TEST}, good.command, FIX)
     r.test("a test outside the checkout is refused", not checker.check(escape).valid)
     r.test("and not written", not (path.parent / "evil.py").exists())
+    bad_patch = ProofAttempt(good.test_files, good.command, FIX.replace("n // 3", "n // 9"))
+    r.test("a fix that does not apply is no proof, and says so",
+           "apply" in checker.check(bad_patch).detail)
     slow = ProofAttempt({"test_half.py": "import time; time.sleep(9)"}, good.command, FIX)
     quick = proof.ProofChecker(path, head, base, timeout_s=1)
     r.test("a hanging test is no proof", not quick.check(slow).valid)
 
 
 def test_secrets_stay_out(r):
-    env = proof.test_environment({"PATH": "/bin", "GITHUB_TOKEN": "a", "OPENAI_API_KEY": "b",
+    env = processes.user_environment({"PATH": "/bin", "GITHUB_TOKEN": "a", "OPENAI_API_KEY": "b",
                                   "DB_PASSWORD": "c", "HOME": "/h"})
     r.test("tests run without secrets", set(env) == {"PATH", "HOME"}, str(env))
+    env = processes.user_environment({"PATH": "/uv:/bin", "PROVE_REVIEW_PATH": "/bin",
+                                      "VIRTUAL_ENV": "/uv"})
+    r.test("tests see the user's own PATH, not the engine's", env == {"PATH": "/bin"}, str(env))
+    env = claude_cli.claude_environment({"PATH": "/bin", "ANTHROPIC_API_KEY": "k",
+                                         "GITHUB_TOKEN": "g", "AWS_SECRET_ACCESS_KEY": "a"})
+    r.test("claude keeps its login and nothing else", set(env) == {"PATH", "ANTHROPIC_API_KEY"})
+    env = claude_cli.claude_environment({"CLAUDE_CODE_USE_BEDROCK": "1",
+                                         "AWS_SECRET_ACCESS_KEY": "a"})
+    r.test("on Bedrock the login is the AWS one", "AWS_SECRET_ACCESS_KEY" in env)
 
 
 def run_pipeline(repo, answers, **options):
@@ -235,6 +339,8 @@ def test_pipeline(r):
         res, _ = run_pipeline(repo, {**answers, "prove": attempt_writer(test="assert False")})
         r.test("an author's claim is not enough: the engine reruns the test",
                [f.status for f in res.findings] == [Status.UNPROVEN])
+        r.test("and says what went wrong with the proof",
+               "fails on the fix" in res.findings[0].proof_problem)
 
         note = finding(kind="note", title="comment is wrong")
         res, model = run_pipeline(repo, {**answers, "find": {"findings": [raw(note)]}})
@@ -265,6 +371,20 @@ def test_pipeline_failures(r):
             r.test("all finders failing is an error, never 'no bugs'", False)
         except claude_cli.ModelError:
             r.test("all finders failing is an error, never 'no bugs'", True)
+        res, _ = run_pipeline(repo, {**answers, "merge": {"groups": [[0, 1, 2, 3, 4]]},
+                                     "prove": attempt_writer(), "judge": broken})
+        r.test("a failed judge keeps the proof, without calling the bug judged",
+               [f.status for f in res.findings] == [Status.UNPROVEN] and res.findings[0].proof
+               and "not judged" in res.findings[0].reason, str(res.findings))
+        note = {"findings": [{**raw(finding(kind="note")), "extra": 1}]}
+        res, _ = run_pipeline(repo, {**answers, "find": note, "judge": broken})
+        r.test("an unjudged note stays a note, and unknown fields are ignored",
+               all(f.status is Status.NOTE for f in res.findings) and res.findings)
+
+        def costly(_request):
+            raise claude_cli.ModelError("limit", cost_usd=3.0)
+        res, _ = run_pipeline(repo, {**answers, "prove": costly})
+        r.test("failed calls count in the cost", res.cost_usd >= 15, str(res.cost_usd))
         res, _ = run_pipeline(repo, {**answers, "merge": {"groups": []}}, max_usd=1.0)
         r.test("a spent budget stops new work and says so",
                any("budget" in e for e in res.errors), str(res.errors))
@@ -308,6 +428,10 @@ def test_report(r):
         r.test("tests and fixes are saved for the user",
                (Path(tmp) / "proofs" / "1" / "t.py").read_text() == TEST
                and (Path(tmp) / "proofs" / "1" / "fix.patch").read_text() == FIX)
+        res.findings = []
+        report.write(res, Path(tmp))
+        r.test("a second review clears the proofs of the first",
+               not (Path(tmp) / "proofs").exists())
 
 
 def test_cli(r):

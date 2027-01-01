@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
-# Installed packages a fresh checkout lacks; linked in so the project's tests can run.
+# Installed packages a fresh checkout lacks; copied in so the project's tests can run.
 DEPENDENCY_DIRS = ("node_modules", ".venv", "venv", "vendor")
+# The user's own diff settings would give patches that `git apply` cannot read.
+_PLAIN_DIFF = ("-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
+               "-c", "core.quotePath=false", "-c", "advice.detachedHead=false")
 _IDENTITY = {
     f"GIT_{role}_{key}": value
     for role in ("AUTHOR", "COMMITTER")
@@ -31,14 +36,23 @@ class Target:
     head_sha: str
 
 
-def git(cwd: Path, *args: str, env: dict[str, str] | None = None) -> str:
-    done = subprocess.run(
-        ["git", *args], cwd=cwd, capture_output=True, text=True, errors="replace",
-        env={**os.environ, **(env or {})},
-    )
+def encode(text: str) -> bytes:
+    """Undo `decode`, byte for byte."""
+    return text.encode(errors="surrogateescape")
+
+
+def decode(data: bytes) -> str:
+    """Text that keeps line endings and undecodable bytes, so patches stay exact."""
+    return data.decode(errors="surrogateescape")
+
+
+def git(cwd: Path, *args: str, env: dict[str, str] | None = None, stdin: str = "") -> str:
+    done = subprocess.run(["git", *_PLAIN_DIFF, *args], cwd=cwd, capture_output=True,
+                          input=encode(stdin), env={**os.environ, **(env or {})})
     if done.returncode:
-        raise TargetError(done.stderr.strip() or f"git {args[0]} failed")
-    return done.stdout
+        reason = done.stderr.decode(errors="replace").strip()
+        raise TargetError(reason or f"git {args[0]} failed")
+    return decode(done.stdout)
 
 
 def _sha(repo: Path, ref: str) -> str:
@@ -60,15 +74,22 @@ def _snapshot_working_tree(repo: Path) -> str:
                    env=env).strip()
 
 
+def top_level(repo: Path) -> Path:
+    return Path(git(repo, "rev-parse", "--show-toplevel").strip())
+
+
 def resolve_target(repo: Path, scope: str, default_base: str) -> Target:
-    """Scope is empty (branch plus uncommitted work), `a..b`, a PR number or a branch."""
-    top = Path(git(repo, "rev-parse", "--show-toplevel").strip())
+    """Scope is empty (branch plus uncommitted work), `a..b`, `a...b`, a PR number or a branch."""
+    top = top_level(repo)
     try:
         if ".." in scope:
-            base, _, head = scope.replace("...", "..").partition("..")
-            return Target(top, _sha(top, base), _sha(top, head or "HEAD"))
-        if scope.isdigit():
-            git(top, "fetch", "--quiet", "origin", f"pull/{scope}/head")
+            base, dots, head = re.fullmatch(r"(.*?)(\.{2,3})(.*)", scope).groups()
+            base_sha, head_sha = _sha(top, base or "HEAD"), _sha(top, head or "HEAD")
+            if dots == "...":
+                base_sha = git(top, "merge-base", base_sha, head_sha).strip()
+            return Target(top, base_sha, head_sha)
+        if re.fullmatch(r"#?\d+", scope):
+            git(top, "fetch", "--quiet", "origin", f"pull/{scope.lstrip('#')}/head")
             head_sha = _sha(top, "FETCH_HEAD")
         else:
             head_sha = _sha(top, scope) if scope else _snapshot_working_tree(top)
@@ -79,37 +100,69 @@ def resolve_target(repo: Path, scope: str, default_base: str) -> Target:
 
 
 def read_diff(target: Target) -> str:
-    return git(target.repo, "diff", "--no-color", "--no-ext-diff", "-U12", "-M",
+    diff = git(target.repo, "diff", "--no-color", "--no-ext-diff", "-U12", "-M",
                target.base_sha, target.head_sha)
+    return encode(diff).decode(errors="replace")
 
 
 @contextmanager
 def checkout(repo: Path, sha: str) -> Iterator[Path]:
-    """A private clone at `sha`, without remotes, removed afterwards."""
-    root = Path(tempfile.mkdtemp(prefix="prove-review-"))
+    """A private copy at `sha`, without remotes, removed afterwards."""
+    root = Path(tempfile.mkdtemp(prefix="prove-review-")).resolve()
     path = root / "code"
     try:
-        git(repo, "clone", "--quiet", "--shared", "--no-checkout", str(repo), str(path))
-        git(path, "remote", "remove", "origin")
-        git(path, "-c", "advice.detachedHead=false", "checkout", "--quiet", sha)
-        _link_dependencies(repo, path)
+        git(root, "init", "--quiet", str(path))
+        _borrow_objects(repo, path)
+        git(path, "checkout", "--quiet", "--detach", sha)
+        _copy_dependencies(repo, path)
         yield path
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
 
-def _link_dependencies(repo: Path, path: Path) -> None:
+def _borrow_objects(repo: Path, path: Path) -> None:
+    """Read history from the user's repo in place. Unlike a clone, this works if it is shallow."""
+    common = (repo / git(repo, "rev-parse", "--git-common-dir").strip()).resolve()
+    (path / ".git" / "objects" / "info" / "alternates").write_text(f"{common / 'objects'}\n")
+    if (common / "shallow").exists():
+        shutil.copy(common / "shallow", path / ".git" / "shallow")
+
+
+def _copy_dependencies(repo: Path, path: Path) -> None:
     exclude = path / ".git" / "info" / "exclude"
     exclude.parent.mkdir(exist_ok=True)
     with exclude.open("a") as f:
         f.write("\n" + "\n".join(DEPENDENCY_DIRS) + "\n")
     for name in DEPENDENCY_DIRS:
-        source = repo / name
-        if source.is_dir() and not (path / name).exists():
-            (path / name).symlink_to(source.resolve(), target_is_directory=True)
+        if (repo / name).is_dir() and not (path / name).exists():
+            _copy_tree(repo / name, path / name)
+            if (path / name / "bin").is_dir() or name.endswith("venv"):
+                _repoint(path / name, str(repo), str(path))
+
+
+def _copy_tree(source: Path, target: Path) -> None:
+    """Copy without duplicating file contents where the file system allows it."""
+    flags = "-cR" if sys.platform == "darwin" else "-al"
+    if subprocess.run(["cp", flags, str(source), str(target)], capture_output=True).returncode:
+        shutil.rmtree(target, ignore_errors=True)
+        shutil.copytree(source, target, symlinks=True)
+
+
+def _repoint(venv: Path, old: str, new: str) -> None:
+    """Make scripts and editable installs in a copied virtualenv refer to the checkout."""
+    for pattern in ("bin/*", "**/site-packages/*.pth", "**/site-packages/__editable__*.py"):
+        for file in venv.glob(pattern):
+            if file.is_symlink() or not file.is_file():
+                continue
+            content = file.read_bytes()
+            if old.encode() in content and b"\0" not in content:
+                mode = file.stat().st_mode
+                file.unlink()  # it may share its contents with the user's own file
+                file.write_bytes(content.replace(old.encode(), new.encode()))
+                file.chmod(mode)
 
 
 def reset(path: Path, sha: str) -> None:
     """Undo every edit in a checkout, keeping ignored files such as installed packages."""
-    git(path, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--force", sha)
+    git(path, "checkout", "--quiet", "--force", "--detach", sha)
     git(path, "clean", "-fdq")

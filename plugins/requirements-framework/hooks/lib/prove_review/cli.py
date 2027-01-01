@@ -43,7 +43,8 @@ def main(argv: list[str] | None = None, model: Model | None = None) -> int:
     args = _parse(sys.argv[1:] if argv is None else argv)
     scope = f"{args.base}..{args.head}" if args.base else args.scope.strip()
     try:
-        target = workspace.resolve_target(args.repo, scope, _default_base(args.repo))
+        target = workspace.resolve_target(args.repo, scope,
+                                          _default_base(workspace.top_level(args.repo)))
         result = ReviewPipeline(model or ClaudeCli(), max_usd=args.max_usd).review(target)
     except (workspace.TargetError, ModelError) as e:
         print(f"prove-review: {e}", file=sys.stderr)
@@ -52,5 +53,5 @@ def main(argv: list[str] | None = None, model: Model | None = None) -> int:
         report.write(result, args.out_dir)
     if args.json:
         args.json.write_text(report.to_json(result))
-    print(report.to_markdown(result))
+    print(report.to_markdown(result).encode(errors="replace").decode())
     return 0

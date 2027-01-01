@@ -20,6 +20,6 @@ def apply_groups(findings: list[Finding], groups: list[list[int]]) -> list[Findi
 
 
 def _combine(same: list[Finding]) -> Finding:
-    best = max(same, key=lambda f: f.confidence)
+    best = max(same, key=lambda f: (f.kind == "bug", f.confidence))
     finders = tuple(dict.fromkeys(name for f in same for name in f.found_by))
     return replace(best, found_by=finders)

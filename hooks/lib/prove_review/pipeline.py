@@ -7,6 +7,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from pathlib import Path
 from typing import Callable
 
 from . import proof, workspace
@@ -27,10 +28,17 @@ class MeteredModel:
     def run(self, request: ModelRequest) -> ModelReply:
         if self._max_usd is not None and self.cost_usd >= self._max_usd:
             raise ModelError(f"budget of ${self._max_usd:.2f} is spent")
-        reply = self._model.run(request)
-        with self._lock:
-            self.cost_usd += reply.cost_usd
+        try:
+            reply = self._model.run(request)
+        except ModelError as e:
+            self._add(e.cost_usd)
+            raise
+        self._add(reply.cost_usd)
         return reply
+
+    def _add(self, cost_usd: float) -> None:
+        with self._lock:
+            self.cost_usd += cost_usd
 
 
 def _log(text: str) -> None:
@@ -94,37 +102,49 @@ class ReviewPipeline:
                 result: ReviewResult) -> Finding:
         try:
             with workspace.checkout(target.repo, target.head_sha) as path:
-                if finding.kind == "note":
-                    return self._judge(finding, proof.ProofCheck(False), target, path)
-                return self._prove(finding, target, path, result)
-        except (ModelError, workspace.TargetError, OSError) as e:
+                if finding.kind == "bug":
+                    finding = self._prove(finding, target, path, result)
+                if finding.status is not Status.REJECTED:
+                    finding = self._judge(finding, target, path, result)
+        except (workspace.TargetError, OSError) as e:
             result.errors.append(f"{finding.title}: {e}")
-            return replace(finding, status=Status.UNPROVEN, reason="could not be checked")
+            finding = replace(finding, status=_unsettled(finding), reason="not judged")
+        self._log(f"{finding.status.value}: {finding.file}:{finding.line} {finding.title}")
+        return finding
 
-    def _prove(self, finding: Finding, target: workspace.Target, path, result) -> Finding:
+    def _prove(self, finding: Finding, target: workspace.Target, path: Path,
+               result: ReviewResult) -> Finding:
+        """Attach a proof that held when the engine ran it, or the reason there is none."""
         try:
             claim = self._stages.prove(finding, target.base_sha, path)
         except ModelError as e:
             result.errors.append(f"prove {finding.title}: {e}")
-            return self._judge(finding, proof.ProofCheck(False), target, path)
+            return replace(finding, proof_problem=f"the test author failed: {e}")
         if claim.verdict == "not_a_bug":
             return replace(finding, status=Status.REJECTED, reason=claim.reason)
+        if claim.verdict == "cannot_test":
+            return replace(finding, proof_problem=f"no test possible here: {claim.reason}")
         attempt = proof.read_attempt(path, claim.test_files, claim.command)
-        checker = proof.ProofChecker(path, target.head_sha, target.base_sha, self._test_timeout_s)
-        check = checker.check(attempt)
-        proven = replace(finding, proof=attempt, regression=check.regression) if check.valid else finding
-        return self._judge(proven, check, target, path)
+        check = proof.ProofChecker(path, target.head_sha, target.base_sha,
+                                   self._test_timeout_s).check(attempt)
+        if not check.valid:
+            return replace(finding, proof_problem=check.detail)
+        return replace(finding, proof=attempt, regression=check.regression,
+                       bad_output=check.bad_output)
 
-    def _judge(self, finding: Finding, check: proof.ProofCheck, target: workspace.Target,
-               path) -> Finding:
+    def _judge(self, finding: Finding, target: workspace.Target, path: Path,
+               result: ReviewResult) -> Finding:
         workspace.reset(path, target.head_sha)
-        judged, real = self._stages.judge(finding, finding.proof, check.bad_output,
-                                          check.regression, target.base_sha, path)
+        try:
+            real, reason = self._stages.judge(finding, target.base_sha, path)
+        except ModelError as e:
+            result.errors.append(f"judge {finding.title}: {e}")
+            return replace(finding, status=_unsettled(finding), reason="not judged")
         if not real:
-            status = Status.REJECTED
-        elif finding.kind == "note":
-            status = Status.NOTE
-        else:
-            status = Status.PROVEN if check.valid else Status.UNPROVEN
-        self._log(f"{status.value}: {finding.file}:{finding.line} {finding.title}")
-        return replace(judged, status=status)
+            return replace(finding, status=Status.REJECTED, reason=reason)
+        status = Status.PROVEN if finding.proof else _unsettled(finding)
+        return replace(finding, status=status, reason=reason)
+
+
+def _unsettled(finding: Finding) -> Status:
+    return Status.NOTE if finding.kind == "note" else Status.UNPROVEN
