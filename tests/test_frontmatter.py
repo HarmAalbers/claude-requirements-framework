@@ -38,6 +38,11 @@ EXCLUDED_NAMES = {
     "retrospective-template.md",
 }
 
+# The agent frontmatter keys this plugin uses, all read by Claude Code. It logs a
+# WARN per agent per plugin load for a key it does not know; `git_hash` did that
+# for all 25. Add a key here only after checking that Claude Code reads it.
+AGENT_KEYS = frozenset({"name", "description", "model", "color", "tools"})
+
 
 class TestRunner:
     def __init__(self) -> None:
@@ -63,6 +68,12 @@ class TestRunner:
                 print(f"  - {name}: {msg}")
             return 1
         return 0
+
+
+def unknown_agent_keys(text: str) -> list[str]:
+    """The top-level keys of an agent's frontmatter outside AGENT_KEYS."""
+    data = yaml.safe_load(text.split("\n---", 1)[0].removeprefix("---\n"))
+    return sorted(set(data) - AGENT_KEYS)
 
 
 def check_frontmatter(text: str) -> str:
@@ -120,6 +131,30 @@ def test_every_dispatched_prompt_parses(r: TestRunner) -> None:
         not broken,
         "; ".join(broken),
     )
+
+
+def test_agents_use_only_keys_claude_code_reads(r: TestRunner) -> None:
+    agents = [f for f in dispatched_prompts() if f.parent.name == "agents"]
+    unknown = [
+        f"{f.name} ({', '.join(keys)})"
+        for f in agents
+        if (keys := unknown_agent_keys(f.read_text()))
+    ]
+    r.test(
+        f"all {len(agents)} agent files use only keys Claude Code reads",
+        bool(agents) and not unknown,
+        "; ".join(unknown) or "no agent files found",
+    )
+
+
+def test_no_prompt_stores_its_git_hash(r: TestRunner) -> None:
+    # Commands and skills load without a warning, so the agent check misses them.
+    stored = [
+        str(f.relative_to(PLUGIN_TREE))
+        for f in dispatched_prompts()
+        if "\ngit_hash:" in f.read_text().split("\n---", 1)[0]
+    ]
+    r.test("no prompt stores its own git hash", not stored, "; ".join(stored))
 
 
 def test_the_tree_is_actually_scanned(r: TestRunner) -> None:
@@ -185,6 +220,8 @@ def main() -> int:
     r = TestRunner()
 
     test_every_dispatched_prompt_parses(r)
+    test_agents_use_only_keys_claude_code_reads(r)
+    test_no_prompt_stores_its_git_hash(r)
     test_the_tree_is_actually_scanned(r)
     test_unquoted_colon_description_is_rejected(r)
     test_quoted_equivalent_is_accepted(r)

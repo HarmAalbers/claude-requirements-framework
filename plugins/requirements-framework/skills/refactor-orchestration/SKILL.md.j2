@@ -11,7 +11,6 @@ allowed-tools:
   - WebFetch
   - mcp__plugin_context7_context7__query-docs
   - mcp__plugin_context7_context7__resolve-library-id
-git_hash: 1e5f719
 ---
 
 # Refactor Orchestration

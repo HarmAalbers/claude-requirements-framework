@@ -1,7 +1,6 @@
 ---
 name: writing-skills
 description: Use when creating new skills, editing existing skills, or verifying skills work before deployment
-git_hash: 1e5f719
 ---
 
 # Writing Skills
@@ -78,7 +77,6 @@ plugins/requirements-framework/skills/
 
 **Key conventions for this framework:**
 - Supporting files go in a `references/` subdirectory (not flat alongside SKILL.md)
-- YAML frontmatter includes `git_hash` field for version tracking
 - Skills that satisfy requirements include a "Requirements Integration" section
 
 **Separate files for:**
@@ -93,7 +91,7 @@ plugins/requirements-framework/skills/
 ## SKILL.md Structure
 
 **Frontmatter (YAML):**
-- Required fields: `name`, `description`, `git_hash`
+- Required fields: `name`, `description`
 - Max 1024 characters for name + description combined
 - `name`: Use letters, numbers, and hyphens only (no parentheses, special chars)
 - `description`: Third-person, describes ONLY when to use (NOT what it does)
@@ -101,13 +99,11 @@ plugins/requirements-framework/skills/
   - Include specific symptoms, situations, and contexts
   - **NEVER summarize the skill's process or workflow** (see CSO section for why)
   - Keep under 500 characters if possible
-- `git_hash`: Set to `uncommitted` for new files; updated by `./update-plugin-versions.sh`
 
 ```markdown
 ---
 name: Skill-Name-With-Hyphens
 description: Use when [specific triggering conditions and symptoms]
-git_hash: uncommitted
 ---
 
 # Skill Name
@@ -410,7 +406,7 @@ helper1, helper2, step3, pattern4
 
 **GREEN Phase — Write Minimal Skill:**
 - [ ] Name uses only letters, numbers, hyphens (no parentheses/special chars)
-- [ ] YAML frontmatter with name, description, git_hash
+- [ ] YAML frontmatter with name, description
 - [ ] Description starts with "Use when..." and includes specific triggers/symptoms
 - [ ] Description written in third person
 - [ ] Keywords throughout for search (errors, symptoms, tools)
@@ -442,7 +438,6 @@ helper1, helper2, step3, pattern4
 
 **Deployment:**
 - [ ] Commit skill to git
-- [ ] Run `./update-plugin-versions.sh` to update git_hash
 - [ ] Bump plugin version in `plugin.json` if needed
 - [ ] Reload the runtime: `claude --plugin-dir …/plugins/requirements-framework` (dev live-reload) or reinstall the marketplace plugin
 

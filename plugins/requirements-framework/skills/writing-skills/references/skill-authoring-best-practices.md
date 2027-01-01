@@ -104,7 +104,6 @@ Our framework extends the standard skill structure with:
 ---
 name: Skill-Name-With-Hyphens       # Letters, numbers, hyphens only
 description: Use when [triggers]      # Third person, max 1024 chars
-git_hash: uncommitted                 # Version tracking (updated by script)
 ---
 ```
 
@@ -119,7 +118,6 @@ skills/
 
 Key differences from flat structure:
 - Supporting files go in `references/` subdirectory (not flat alongside SKILL.md)
-- `git_hash` field enables version tracking and A/B testing
 - Skills that satisfy requirements include a "Requirements Integration" section
 
 ### Naming Conventions
@@ -341,7 +339,6 @@ When creating skills for this framework, also consider:
 - [ ] Create message YAML in `~/.claude/messages/` (if new requirement type)
 - [ ] Add requirement definition to `examples/global-requirements.yaml`
 - [ ] Document auto-satisfy behavior in skill's "Requirements Integration" section
-- [ ] Run `./update-plugin-versions.sh` to set `git_hash`
 - [ ] Reload the runtime: `claude --plugin-dir …/plugins/requirements-framework` (dev live-reload) or reinstall the marketplace plugin
 
 ## Checklist for Effective Skills

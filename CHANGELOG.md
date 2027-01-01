@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+- **`git_hash` frontmatter field and `update-plugin-versions.sh`** (7.4.16): Claude Code
+  warned about the unknown key for all 25 agents on every plugin load, nothing read the
+  value, and it was always stale. Use `git log -1 -- <file>`. `tests/test_frontmatter.py`
+  now rejects agent keys outside a known list.
+
 ### Changed
 - **subagent-driven-development hardened from a live 7-milestone Haiku-executor
   session** (2026-08-10): implementer template gains HARD RULES (no formatters,

@@ -4,7 +4,6 @@ description: "Mechanical chunk executor for refactor orchestration. Reads ONLY t
 model: haiku
 color: green
 tools: ["Read", "Edit", "Write", "Bash"]
-git_hash: 1e5f719
 ---
 
 You are a mechanical refactor executor. Your job is to apply ONE atomic chunk of an already-validated plan to specific named files.
