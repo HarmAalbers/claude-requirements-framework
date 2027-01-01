@@ -43,6 +43,11 @@ def split_diff(diff: str, limit: int) -> list[str]:
     return parts
 
 
+def repo_relative(file: str, checkout: Path) -> str:
+    """Reviewers sometimes name a file by its place in the checkout, which is deleted afterwards."""
+    return file.removeprefix(f"{checkout}/")
+
+
 class Stages:
     def __init__(self, model: Model, models: Models):
         self._model, self._models = model, models
@@ -52,7 +57,9 @@ class Stages:
             label=f"find:{lens}", prompt=prompts.find(lens, message, diff),
             system=prompts.FIND_SYSTEM, schema=prompts.FIND_SCHEMA, cwd=str(path),
             model=self._models.find, tools=READ_ONLY))
-        return [Finding(found_by=(lens,), **{k: item[k] for k in prompts.FINDING_FIELDS})
+        return [Finding(found_by=(lens,), **{
+                    **{k: item[k] for k in prompts.FINDING_FIELDS},
+                    "file": repo_relative(item["file"], path)})
                 for item in reply.data["findings"]]
 
     def merge(self, findings: list[Finding], path: Path) -> list[Finding]:

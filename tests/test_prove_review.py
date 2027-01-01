@@ -342,6 +342,13 @@ def test_pipeline(r):
                and "test_half.py" not in res.findings[0].proof.fix_patch)
         r.test("and how to install what the test needs",
                res.findings[0].proof.setup == "pip install x")
+        named = lambda f: lambda req: {"findings": [{**raw(finding()), "file": f(req.cwd)}]}  # noqa: E731
+        absolute, _ = run_pipeline(repo, {**answers, "find": named(lambda cwd: f"{cwd}/calc.py")})
+        r.test("a path into the throwaway checkout is reported relative to the repository",
+               [f.file for f in absolute.findings] == ["calc.py"], str(absolute))
+        outside, _ = run_pipeline(repo, {**answers, "find": named(lambda _cwd: "/etc/hosts")})
+        r.test("any other path is left as it is",
+               [f.file for f in outside.findings] == ["/etc/hosts"], str(outside))
         r.test("cost adds up", abs(res.cost_usd - 0.5 * len(model.calls)) < 1e-9)
         finders = [c for c in model.calls if c.label.startswith("find")]
         r.test("finders cannot run commands or write",
