@@ -374,7 +374,7 @@ There is **no user "deploy" step** and nothing is copied into `~/.claude/hooks/`
 
 ### Plugin version bumps
 
-Every change touching plugin files (agents, commands, skills, hooks) must bump `plugins/requirements-framework/.claude-plugin/plugin.json` in the same change (semver: patch/minor/major). Update component `git_hash` fields with `./update-plugin-versions.sh`.
+Every change touching plugin files (agents, commands, skills, hooks) must bump `plugins/requirements-framework/.claude-plugin/plugin.json` in the same change (semver: patch/minor/major).
 
 ### TDD workflow
 

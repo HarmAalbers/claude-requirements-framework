@@ -22,18 +22,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up uv
-        # jinja2 (dev group) is required: update-plugin-versions.sh re-renders the
-        # plugin templates via `uv run python scripts/render_prompts.py`. `uv sync`
-        # provides it from pyproject.toml + uv.lock. The stdlib json one-liners below
-        # stay on the runner's python3 (no deps).
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync
-
       - name: Detect manual version bump
         id: version_check
         run: |
@@ -85,11 +73,6 @@ jobs:
 
           print(f"Bumped version: {version} → {new_version}")
           BUMP_SCRIPT
-
-      - name: Update git hashes
-        run: |
-          chmod +x ./update-plugin-versions.sh
-          ./update-plugin-versions.sh
 
       # marketplace.json carries the version Claude Code installs from, and
       # nothing here was updating it: every auto-bump left it one release

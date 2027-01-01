@@ -359,17 +359,11 @@ that genuinely need runtime variables belong under `hooks/lib/llm/prompts/` inst
 
 ## Plugin Component Versioning
 
-All plugin components (agents, commands, skills) carry a `git_hash` field in their YAML
-frontmatter showing the last commit that modified the file.
+Git holds the last commit that changed a component; nothing stores it in the file:
 
 ```bash
-./update-plugin-versions.sh           # update all git_hash fields
-./update-plugin-versions.sh --check   # dry-run (show what would change)
-./update-plugin-versions.sh --verify  # verify hashes are current
+git log -1 -- plugins/requirements-framework/agents/code-reviewer.md.j2
 ```
-
-Hash format: `abc1234` (committed clean), `abc1234*` (committed + uncommitted changes),
-`uncommitted` (new file). Keep the `git_hash` churn in its own chore commit.
 
 > **Version bump rule:** every change to the plugin (agents, commands, skills, hooks,
 > `plugin.json`) must bump the version in
@@ -480,7 +474,7 @@ req pause | resume             # pause/resume blocking gates for the session
    (`uv run python scripts/render_prompts.py`) if you touched them.
 5. Test and lint:
    `uv run python hooks/test_requirements.py && uv run ruff check .`
-6. Bump `plugin.json` if you touched the plugin; keep `git_hash` churn in its own commit.
+6. Bump `plugin.json` if you touched the plugin.
 7. Commit, push, open a PR.
 
 ## Summary
